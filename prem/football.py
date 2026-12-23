@@ -45,7 +45,7 @@ def shape_ok(shape, players):
         return False
     roles = [p["role"] for p in players]
     return roles.count("G") == 1 and all(
-        roles.count(r) <= n for r, n in zip(ROLES, SHAPES[shape])
+        roles.count(r) <= n for r, n in zip(ROLES, SHAPES[shape], strict=True)
     )
 
 
@@ -158,7 +158,11 @@ def opening(obs, strongest=False, coach=None):
         for r in ROLES
     }
     for s in [formation, *SHAPES]:
-        xi = [p["id"] for r, n in zip(ROLES, SHAPES[s]) for p in groups[r][:n]]
+        xi = [
+            p["id"]
+            for r, n in zip(ROLES, SHAPES[s], strict=True)
+            for p in groups[r][:n]
+        ]
         if len(xi) == 11:
             break
     reserves = [p for p in sorted(pool, key=value, reverse=True) if p["id"] not in xi]

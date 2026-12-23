@@ -21,7 +21,9 @@ class ViewerTests(unittest.TestCase):
             encoded = re.search(r'atob\(\s*["\x27]([a-zA-Z0-9+/=]+)', page)[1]
             payload = json.loads(gzip.decompress(base64.b64decode(encoded)))
             self.assertEqual(payload["pair"], report["pairs"][0])
-            for run, key in zip(payload["runs"], ["candidate", "baseline"]):
+            for run, key in zip(
+                payload["runs"], ["candidate", "baseline"], strict=True
+            ):
                 folder = root / payload["pair"][key]
                 self.assertEqual(
                     run["weeks"][-1]["table"], read(folder / "result.json")["table"]

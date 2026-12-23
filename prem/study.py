@@ -215,7 +215,7 @@ def touch_study(root, manager="adaptive", model=None, count=100):
         policy = controller(manager, model)
         try:
             action, _, errors, fallback = decide(
-                obs, policy, lambda a: validate(snapshot, 0, a)
+                obs, policy, lambda a, state=snapshot: validate(state, 0, a)
             )
         except ProviderFailure as e:
             combined[name] = dict(failure=str(e), usage=policy.usage)

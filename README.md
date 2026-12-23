@@ -161,3 +161,17 @@ It uses low reasoning effort, the CLI's output limits and a 120-second timeout.
 Subscription usage limits apply. Reported tokens include CLI overhead and
 cached input. A full season may use a substantial share of your allowance.
 If interrupted, repeat the same season or evaluation command with `--resume`.
+
+## Pull request checks
+
+Pull requests and pushes to main run Ruff, offline tests on Python 3.11 and
+3.14, and a deterministic rebuild of the three saved scenarios. CI uses no
+model credentials. Run the same checks from a clean working tree.
+
+```sh
+uvx ruff@0.17.8 check .
+uvx ruff@0.17.8 format --check .
+python3 -m unittest discover -v
+python3 -m prem.scenarios
+git diff --exit-code -- prem/snapshots
+```

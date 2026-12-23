@@ -78,7 +78,7 @@ class Scenario:
             weeks=self.weeks,
             short_rest_before=list(self.short),
             coaches={
-                name: dict(zip(("formation", *TACTICS), values))
+                name: dict(zip(("formation", *TACTICS), values, strict=True))
                 for name, values in COACHES.items()
             },
         )
@@ -320,7 +320,11 @@ class League:
         }
 
         def missing(shape):
-            return [r for r, n in zip("GDMF", shape) for _ in range(n - counts[r])]
+            return [
+                r
+                for r, n in zip("GDMF", shape, strict=True)
+                for _ in range(n - counts[r])
+            ]
 
         for role in min(map(missing, SHAPES.values()), key=len):
             pid = f"{c}Y{len(pool)}"

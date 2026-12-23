@@ -54,7 +54,8 @@ def play(args):
         else:
             print("Using scripted fallback", default)
             advance(m, default)
-    print("FT FUL %d – %d BRE" % tuple(score(m)))
+    home, away = score(m)
+    print(f"FT FUL {home} – {away} BRE")
 
 
 def human_manager(obs, error):
