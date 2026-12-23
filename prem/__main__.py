@@ -95,10 +95,14 @@ def scenario(args):
 
 
 def season(args):
+    from .study import controller
+
     result = run(
         scenario(args),
         args.manager,
-        human_manager if args.manager == "human" else None,
+        human_manager
+        if args.manager == "human"
+        else controller(args.manager, args.model),
         args.root,
         args.resume,
     )
@@ -167,8 +171,11 @@ def main():
     league = commands.add_parser("season")
     scenario_args(league)
     league.add_argument(
-        "--manager", choices=["human", "adaptive", "strongest"], default="adaptive"
+        "--manager",
+        choices=["human", "adaptive", "strongest", "codex"],
+        default="adaptive",
     )
+    league.add_argument("--model")
     league.set_defaults(run=season)
     check = commands.add_parser("replay")
     check.add_argument("path")
@@ -177,13 +184,15 @@ def main():
     scenario_args(evaluate)
     evaluate.add_argument("--panel", choices=["dev", "held"])
     evaluate.add_argument(
-        "--manager", choices=["strongest", "fake", "model"], default="strongest"
+        "--manager",
+        choices=["strongest", "fake", "model", "codex"],
+        default="strongest",
     )
     evaluate.add_argument("--model")
     evaluate.set_defaults(run=benchmark, root="runs/paired")
     study = commands.add_parser("touchline")
     study.add_argument(
-        "--manager", choices=["adaptive", "fake", "model"], default="adaptive"
+        "--manager", choices=["adaptive", "fake", "model", "codex"], default="adaptive"
     )
     study.add_argument("--model")
     study.add_argument("--count", type=int, default=100)

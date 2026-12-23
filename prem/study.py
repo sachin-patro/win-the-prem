@@ -157,6 +157,10 @@ def report(root, pairs):
 
 
 def controller(manager, model):
+    if manager == "codex":
+        from .codex import Codex
+
+        return Codex(model)
     if manager == "fake":
         return Model()
     if manager == "model":
@@ -195,6 +199,7 @@ def evaluate(root, scenarios, manager, model=None, resume=False):
             flush=True,
         )
         if r["failure"]:
+            print(r["failure"])
             break
     return result
 
@@ -214,7 +219,8 @@ def touch_study(root, manager="adaptive", model=None, count=100):
             )
         except ProviderFailure as e:
             combined[name] = dict(failure=str(e), usage=policy.usage)
-            continue
+            print(str(e))
+            break
         rows = []
         example = None
         for seed in range(count):

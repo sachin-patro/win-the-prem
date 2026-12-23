@@ -1,0 +1,178 @@
+"""Subscription-backed manager using the official CLI, without handling credentials."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .config import SHAPES, TACTICS
+from .model import Model
+from .runner import ProviderFailure
+
+
+def invoke(args, cwd, prompt=None):
+    # Neither API keys nor endpoint/provider overrides are inherited.
+    env = {
+        k: os.environ[k]
+        for k in ("HOME", "USER", "PATH", "LANG", "TMPDIR", "CODEX_HOME")
+        if k in os.environ
+    }
+    try:
+        return subprocess.run(
+            ["codex", *args],
+            cwd=cwd,
+            env=env,
+            input=prompt or "",
+            text=True,
+            capture_output=True,
+            timeout=120 if prompt else 15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ProviderFailure(f"Codex CLI unavailable ({type(exc).__name__})") from exc
+
+
+def schema(obs):
+    """Bind the action to this turn. Codex strict output uses null for omitted keys."""
+
+    def obj(properties):
+        return dict(
+            type="object",
+            properties=properties,
+            required=list(properties),
+            additionalProperties=False,
+        )
+
+    def optional(rule):
+        return dict(anyOf=[rule, dict(type="null")])
+
+    string = dict(type="string")
+    ids = dict(type="array", items=string)
+    fields = {
+        k: dict(type="boolean" if k == "outlet" else "string", enum=list(values))
+        for k, values in TACTICS.items()
+    }
+    fields["formation"] = dict(type="string", enum=list(SHAPES))
+    if obs["phase"] == "prematch":
+        fields.update(
+            week=dict(type="integer", enum=[obs["week"]]),
+            xi=ids,
+            bench=ids,
+            sign=optional(string),
+        )
+    else:
+        fields.update(
+            hold=dict(type="boolean", enum=[True]), subs=dict(type="array", items=ids)
+        )
+        fields = {key: optional(rule) for key, rule in fields.items()}
+        fields["stop"] = dict(type="string", enum=[obs["stop"]])
+    return obj(dict(action=obj(fields), note=string))
+
+
+class Codex(Model):
+    def __init__(self, model=None):
+        super().__init__(model or "Codex default", client=self.complete)
+        self.model = model
+        self.metadata["max_tokens"] = None
+        self.metadata["prompt"] += (
+            " Use null for all omitted fields. Copy the exact stop ID on a hold too."
+        )
+        self.metadata.update(
+            endpoint="codex exec", auth="chatgpt", reasoning="low", protocol=1
+        )
+
+    def complete(self, body):
+        with TemporaryDirectory(prefix="prem-") as cwd:
+            status = invoke(["login", "status"], cwd)
+            if (
+                status.returncode
+                or "logged in using chatgpt"
+                not in (status.stdout + status.stderr).lower()
+            ):
+                raise ProviderFailure(
+                    "Sign in with ChatGPT using codex login. API key mode is disabled."
+                )
+            args = [
+                "exec",
+                "--ignore-user-config",
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "--sandbox",
+                "read-only",
+                "--disable",
+                "shell_tool",
+                "--json",
+                "-c",
+                'forced_login_method="chatgpt"',
+                "-c",
+                'model_provider="openai"',
+                "-c",
+                'web_search="disabled"',
+                "-c",
+                'model_reasoning_effort="low"',
+            ]
+            output = Path(cwd) / "action.json"
+            obs = json.loads(body["messages"][-1]["content"])["observation"]
+            output.write_text(json.dumps(schema(obs)))
+            args.extend(["--output-schema", str(output)])
+            if self.model:
+                args.extend(["--model", self.model])
+            prompt = "\n\n".join(m["content"] for m in body["messages"])
+            response = invoke([*args, "-"], cwd, prompt)
+        if response.returncode:
+            diagnostic = (response.stderr + response.stdout).lower()
+            reason = next(
+                (
+                    hint
+                    for hint in (
+                        "usage limit",
+                        "rate limit",
+                        "unsupported model",
+                        "not supported",
+                        "not logged in",
+                        "timed out",
+                        "connection",
+                        "unauthorized",
+                        "invalid model",
+                    )
+                    if hint in diagnostic
+                ),
+                "check CLI login and model availability",
+            )
+            raise ProviderFailure(
+                f"codex exec failed ({response.returncode}), {reason}"
+            )
+        message = None
+        usage = {}
+        completed = False
+        for line in response.stdout.splitlines():
+            event = json.loads(line)
+            if event["type"] in ("turn.failed", "error"):
+                raise ProviderFailure("Codex did not complete its turn")
+            item = event.get("item", {})
+            if item and item.get("type") not in ("agent_message", "reasoning"):
+                raise ProviderFailure("Unexpected Codex tool activity")
+            if (
+                event["type"] == "item.completed"
+                and item.get("type") == "agent_message"
+            ):
+                message = item["text"]
+            if event["type"] == "turn.completed":
+                completed = True
+                tokens = event.get("usage") or {}
+                if "input_tokens" in tokens and "output_tokens" in tokens:
+                    usage["total_tokens"] = (
+                        tokens["input_tokens"] + tokens["output_tokens"]
+                    )
+        if not completed or message is None:
+            raise ProviderFailure("Missing completed Codex reply")
+        try:
+            response = json.loads(message)
+            if isinstance(response, dict) and isinstance(response.get("action"), dict):
+                response["action"] = {
+                    k: v for k, v in response["action"].items() if v is not None
+                }
+                message = json.dumps(response)
+        except ValueError:
+            pass  # The common adapter accounts for malformed decisions and corrections.
+        return dict(choices=[dict(message=dict(content=message))], usage=usage)

@@ -161,7 +161,7 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if sc.control == "scripted":
         controller = None
     require(
-        manager in ("adaptive", "strongest", "human", "fake", "model"),
+        manager in ("adaptive", "strongest", "human", "fake", "model", "codex"),
         "Unknown manager",
     )
     require(

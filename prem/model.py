@@ -16,7 +16,8 @@ route (central,wide,direct), cover (left,center,right,balanced), outlet (boolean
 Select one G and exactly the D,M,F counts in formation order. Out means weeks unavailable.
 Fit and rating are higher when better. Optionally sign one market ID via sign within budget
 and you may use it immediately. Short_rest means limited recovery before the next game.
-At touchline return stop and hold:true alone, or stop plus tactical keys, formation or
+At touchline copy observation.stop verbatim as the string value of action.stop. Pair it
+with hold:true alone or with tactical keys, formation or
 subs:[[outgoingID,incomingID],...]. Forced injuries can be replaced now. A red leaves
 a vacancy. Do not exceed formation counts, remaining subs or windows. One window per
 stop except minute 45 is free. Score and counts are us first. Team 0 is home.
@@ -86,7 +87,7 @@ class Model:
             model=self.metadata["model"],
             max_tokens=self.metadata["max_tokens"],
             messages=[
-                dict(role="system", content=PROMPT),
+                dict(role="system", content=self.metadata["prompt"]),
                 dict(role="user", content=message),
             ],
         )

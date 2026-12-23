@@ -1,0 +1,69 @@
+import json
+import os
+import unittest
+from pathlib import Path
+from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from prem.codex import Codex, schema
+from prem.league import Scenario
+from prem.runner import ProviderFailure, run, scripted
+
+
+class CodexTests(unittest.TestCase):
+    def test_subscription_session(self):
+        def cli(args, **opts):
+            self.assertFalse(
+                {"OPENAI_API_KEY", "CODEX_API_KEY", "PREM_API_KEY"} & opts["env"].keys()
+            )
+            if args[1] == "login":
+                return CompletedProcess(args, 0, "", "Logged in using ChatGPT")
+            self.assertIn('forced_login_method="chatgpt"', args)
+            self.assertIn("read-only", args)
+            self.assertIn("example-model", args)
+            self.assertIn("--ignore-user-config", args)
+            self.assertIn("--ephemeral", args)
+            payload = json.loads(opts["input"].split("\n\n")[-1])
+            obs = payload["observation"]
+            self.assertNotIn("seed", obs)
+            self.assertEqual(
+                json.loads(Path(opts["cwd"], "action.json").read_text()), schema(obs)
+            )
+            choice = scripted(obs)
+            if "stop" in choice:
+                choice.setdefault("formation", None)
+            message = json.dumps(dict(action=choice, note="Review the next game."))
+            events = [
+                dict(
+                    type="item.completed", item=dict(type="agent_message", text=message)
+                ),
+                dict(
+                    type="turn.completed",
+                    usage=dict(
+                        input_tokens=60, output_tokens=20, cached_input_tokens=20
+                    ),
+                ),
+            ]
+            return CompletedProcess(args, 0, "\n".join(map(json.dumps, events)), "")
+
+        with (
+            patch.dict(os.environ, OPENAI_API_KEY="ignored", CODEX_API_KEY="ignored"),
+            patch("prem.codex.subprocess.run", cli),
+            TemporaryDirectory() as root,
+        ):
+            result = run(
+                Scenario(preset="smoke"), "codex", Codex("example-model"), root
+            )
+            self.assertTrue(result["complete"])
+            self.assertEqual(result["invalid"], 0)
+            self.assertEqual(result["tokens"], 80 * result["decisions"])
+
+    def test_no_api_fallback(self):
+        with patch(
+            "prem.codex.invoke",
+            return_value=CompletedProcess([], 0, "Logged in using an API key", ""),
+        ) as cli:
+            with self.assertRaises(ProviderFailure):
+                Codex()({}, None)
+            self.assertEqual(cli.call_count, 1)

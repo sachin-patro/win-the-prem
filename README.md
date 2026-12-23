@@ -133,3 +133,31 @@ Decisions show the latest committed choice at or before the selected time,
 the exact observation and the events that followed. Lineups reflect changes
 through that minute. The Club tab tracks transfers and absences. For a
 single season pass its run folder directly. `--pair` is one-based.
+
+## Play through your ChatGPT subscription
+
+Install the [Codex CLI](https://developers.openai.com/codex/cli/) and sign in
+with ChatGPT via `codex login`. Check `codex login status`. Start small.
+
+```sh
+python3 -m prem touchline --manager codex --root runs/codex-stops
+python3 -m prem evaluate --manager codex --club CHE --preset smoke --root runs/chelsea-smoke
+python3 -m prem evaluate --manager codex --club MUN --root runs/united
+python3 -m prem view runs/united
+```
+
+The first command requests one choice per saved scenario and simulates 100
+continuations per choice locally. The smoke preset plays two weeks. The
+United command plays all 38. Add `--model MODEL_ID` for a Codex model your
+account supports. Otherwise the CLI selects its default. Pin the model for
+comparisons. `season --manager codex` runs a single unpaired season.
+
+The [non-interactive CLI](https://developers.openai.com/codex/noninteractive/)
+runs once per attempt, in an ephemeral read-only temporary directory with
+shell and web search disabled. Only the football prompt, current observation,
+short note, correction and response schema are supplied by the adapter. It
+requires ChatGPT login and excludes API keys from the subprocess environment.
+It uses low reasoning effort, the CLI's output limits and a 120-second timeout.
+Subscription usage limits apply. Reported tokens include CLI overhead and
+cached input. A full season may use a substantial share of your allowance.
+If interrupted, repeat the same season or evaluation command with `--resume`.
