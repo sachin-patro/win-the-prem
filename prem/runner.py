@@ -73,6 +73,17 @@ def decide(obs, controller, accept):
     return choice, accept(choice), errors, bool(errors)
 
 
+def recover_tail(path):
+    """A newline is the commit marker. Keep a torn last write for inspection."""
+    path.touch(exist_ok=True)
+    raw = path.read_bytes()
+    if raw and not raw.endswith(b"\n"):
+        end = raw.rfind(b"\n") + 1
+        path.with_suffix(".partial").write_bytes(raw[end:])
+        with path.open("r+b") as journal:
+            journal.truncate(end)
+
+
 def replay(folder, verify=True):
     folder = Path(folder)
     info = read(folder / "manifest.json")
@@ -86,6 +97,7 @@ def replay(folder, verify=True):
     weeks = iter(lines(folder / "matches.jsonl"))
     rebuilt = folder / "matches.rebuilt"
     if not verify:
+        recover_tail(folder / "decisions.jsonl")
         rebuilt.write_text("")
     for row in lines(folder / "decisions.jsonl"):
         require(obs == row["observation"], "Divergent observation")
@@ -202,7 +214,8 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                     note=getattr(controller, "note", ""),
                     usage=getattr(controller, "usage", {}).copy(),
                 )
-                print(encode(item), file=journal, flush=True)
+                journal.write(encode(item) + "\n")
+                journal.flush()
                 rows.append(item)
                 if week != league.week:
                     print(encode(league.last_week), file=games, flush=True)

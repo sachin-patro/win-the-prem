@@ -190,7 +190,7 @@ class League:
 
     def observe(self):
         if self.current:
-            return deepcopy(match.observe(self.current))
+            return match.observe(self.current)
         table = standings(self.results)
         summary = dict(
             club=self.club,

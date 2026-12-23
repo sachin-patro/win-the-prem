@@ -34,7 +34,9 @@ def paired(root, pairs):
     for candidate, baseline in pairs:
         a, b = [read(root / x / "manifest.json") for x in (candidate, baseline)]
         require(
-            a["settings"] == b["settings"] and b["manager"] == "adaptive",
+            all(a[k] == b[k] for k in a.keys() - {"run", "manager", "controller"})
+            and b["manager"] == "adaptive"
+            and not b["controller"],
             "Unpaired comparison",
         )
         sc = a["settings"]
@@ -47,8 +49,19 @@ def paired(root, pairs):
         )
         frozen = conditions
         c, d = [read(root / x / "result.json") for x in (candidate, baseline)]
+        require(
+            all(
+                result["run"] == info["run"] == folder
+                for result, info, folder in ((c, a, candidate), (d, b, baseline))
+            ),
+            "Result does not match manifest",
+        )
         delta = None
-        if c["complete"] and d["complete"] and a["weeks"] == 38:
+        if (
+            c["complete"]
+            and d["complete"]
+            and a["weeks"] == c["record"]["p"] == d["record"]["p"] == 38
+        ):
             delta = c["record"]["pts"] - d["record"]["pts"]
             groups[sc["seed"]].append(delta)
         results.append(

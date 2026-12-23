@@ -1,4 +1,26 @@
-# Development study · Fulham
+# Development results
+
+## Standard three-club panel
+
+The adaptive script earned **2.27 more points per season** on average
+than strongest-XI selection. Under the benchmark convention, strongest XI
+scored **−2.27 points above adaptive** (paired 95% interval −3.53 to −1.03).
+All 30 pairs finished. The 60 seasons included 11,024 decisions, no invalid
+submissions, no fallbacks and no model calls. The [per-season CSV](panel.csv)
+uses candidate for strongest XI and baseline for adaptive.
+
+| Club | Pairs | Strongest XI pts | Adaptive pts | Difference | Paired 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Arsenal | 10 | 87.1 | 88.9 | −1.8 | −5.2 to +1.2 |
+| Fulham | 10 | 51.7 | 55.2 | −3.5 | −5.9 to −1.3 |
+| Ipswich Town | 10 | 24.3 | 25.8 | −1.5 | −4.0 to +1.2 |
+
+The panel uses development seeds 1–10 across all three clubs. Fulham's
+standard pairs also appear in the calibration study. The aggregate interval
+resamples seeds with all three clubs together. Held-out seeds were unused.
+[Download the full example report, replays and logs](example.zip).
+
+## Fulham calibration
 
 Engine 1.0, configuration 1.1, control policy 2. All football data is simulated.
 [70 individual seasons](calibration.json) cover seeds 1–10. Each comparison
@@ -41,9 +63,9 @@ draws and later scripted policy. Numbers list response first, hold second.
 | Chase | Shots | 2.56 / 1.63 | 0.20 / 0.15 |
 
 At 75 minutes in Protect the adaptive response sat deep, played direct and
-kept an outlet. It conceded more entries. In continuation 8 both teams of
-ten protecting the lead won, 1–0 with the switch and 2–0 holding, when a
-central chance in minute 76 produced a second goal.
+kept an outlet. It conceded more entries. In continuation 8 Fulham won 1–0 with the switch.
+Holding produced a second goal from a central chance in minute 76 for a
+2–0 win.
 
 In Chase, Fulham trailed 0–1 at 76 minutes. The manager replaced injured
 FUL10 with FUL11, pressed high and went wide with an outlet. On continuation

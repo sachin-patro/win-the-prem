@@ -118,3 +118,14 @@ class LeagueTests(unittest.TestCase):
                 root,
             )
             self.assertEqual((bad["invalid"], bad["fallbacks"]), (4, 2))
+
+    def test_torn_journal(self):
+        with TemporaryDirectory() as root:
+            sc = Scenario(preset="smoke")
+            pause = run(sc, root=root, limit=2)
+            folder = Path(root) / pause["run"]
+            with (folder / "decisions.jsonl").open("ab") as f:
+                f.write(b'{"week":')
+            self.assertTrue(run(sc, root=root, resume=True)["complete"])
+            self.assertEqual((folder / "decisions.partial").read_bytes(), b'{"week":')
+            self.assertTrue(replay(folder).done)

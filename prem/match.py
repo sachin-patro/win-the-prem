@@ -2,6 +2,7 @@
 
 import hashlib
 import struct
+from copy import deepcopy
 
 from .config import BALL as B
 from .config import BUILD as A
@@ -119,7 +120,7 @@ def observe(m, t=None):
         fixture=m["id"],
         stop=f"{m['id']}@{m['minute']}",
         minute=m["minute"],
-        reasons=m["waiting"].get(str(t), []),
+        reasons=m["waiting"].get(str(t), [])[:],
         team=t,
         club=us["club"],
         score=[goals[t], goals[1 - t]],
@@ -130,7 +131,7 @@ def observe(m, t=None):
         windows=us["windows"],
         extra=us["extra"],
         recent=dict(us=stats(recent, t), them=stats(recent, 1 - t)),
-        timeline=feed,
+        timeline=deepcopy(feed) if t == m["managed"] else feed,
         **{
             k: [public_player(us["players"][i]) for i in us[k]]
             for k in ("xi", "bench", "forced")
@@ -195,7 +196,15 @@ def apply(m, t, action, kind="change"):
     us["forced"].clear()
     us["last"] = m["minute"]
     if not action.get("hold") or vacant or kind == "emergency":
-        log(m, t, kind, plan=dict(us["plan"]), subs=subs, xi=us["xi"][:], vacant=vacant)
+        log(
+            m,
+            t,
+            kind,
+            plan=dict(us["plan"]),
+            subs=deepcopy(subs),
+            xi=us["xi"][:],
+            vacant=vacant,
+        )
 
 
 def emergency(m, t):

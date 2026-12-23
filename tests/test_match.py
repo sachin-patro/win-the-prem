@@ -86,3 +86,27 @@ class MatchTests(unittest.TestCase):
             return sum(branch(m, action, i)["own_third_losses"] for i in range(40))
 
         self.assertLess(losses(touchline(o)), losses(hold(o)))
+
+    def test_merged_goal_and_red(self):
+        m = friendly(1)
+        m["minute"] = 75
+        m["events"] = [
+            dict(team=0, kind="shot", outcome="goal"),
+            dict(team=1, kind="red"),
+        ]
+        stops(m, [0, 0], m["events"])
+        self.assertEqual(m["waiting"]["0"], ["scheduled", "red", "late_goal"])
+        self.assertEqual(m["sides"][0]["extra"], 2)
+
+    def test_detached_actions_and_observation(self):
+        m = load("chase")
+        saved = deepcopy(m)
+        o = observe(m)
+        o["reasons"].clear()
+        o["timeline"][-1].clear()
+        self.assertEqual(m, saved)
+        a = touchline(observe(m))
+        advance(m, a)
+        saved = deepcopy(m)
+        a["subs"].clear()
+        self.assertEqual(m, saved)
