@@ -62,3 +62,52 @@ includes recruitment in weeks 1 and 20. `live` excludes transfers,
 `prematch` also delegates stops to the adaptive script, and `scripted`
 delegates everything. All clubs use the same match rules. A low-rated youth
 player is called up only when injuries leave no legal formation.
+
+## Benchmark
+
+[Development results, uncertainty and example decisions](results/README.md)
+
+```sh
+python3 -m prem evaluate --manager strongest --root runs/paired
+python3 -m prem evaluate --manager fake --root runs/offline
+python3 -m prem touchline --count 100
+python3 -m prem calibrate --root runs/dev
+python3 -m prem evaluate --panel dev --root runs/panel
+```
+
+`evaluate` writes report.md, report.json and separate run folders. Each
+contains the versioned manifest, decisions.jsonl, matches.jsonl and result.json.
+Use a fresh root per comparison. Add `--resume` to continue a paused evaluation.
+The score is candidate points minus adaptive points, averaged across completed
+38-week pairs. The 95% percentile bootstrap resamples seed clusters, keeping
+clubs together. Single-seed reports omit the interval. Use `--panel dev` for
+ARS/FUL/IPS on 1–10, or `--panel held` on 1001–1010 only after freezing a
+comparison. Without a panel use `--seed` and `--club`. `calibrate` runs 70
+development seasons including the no-recruitment control. Allow about 400 MB.
+
+The adaptive manager ranks available players by rating, fitness and form,
+selects an opening plan from the scout report, avoids high pressing when
+tired or before a short turnaround, buys for depth and reacts to observed
+pressure, score, entries, injuries and fatigue. The strongest-XI script
+selects by rating, holds and skips recruitment. Both scripts see only public
+observations. In touchline studies each snapshot gets one response reused
+across seeds, compared to holding, with adaptive decisions thereafter.
+
+### Optional OpenAI-compatible client
+
+`fake` uses the same adapter offline, returning scripted choices with zero
+tokens and cost. Run the fake test before connecting a local Chat Completions
+server. Only use an endpoint you intend to call. Set `PREM_API_KEY` separately
+if required. Sending requests to paid endpoints can incur charges.
+
+```sh
+PREM_BASE_URL=http://127.0.0.1:8000/v1 python3 -m prem evaluate --manager model --model local-model --preset smoke --root runs/local
+```
+
+The adapter sends only the current public state, task prompt, a 400-character
+note and any validation error. It receives a JSON action with optional note.
+No external tools. One call per decision plus one correction, 800 output
+tokens per call, 60s timeout. A season has 152 scheduled decisions and up
+to 76 extras. Provider failures stop the run and are recorded separately.
+Usage depends on the server returning total_tokens and optionally cost.
+Do not send the operator manifest, seed or replay files to a manager.

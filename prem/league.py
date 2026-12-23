@@ -72,7 +72,7 @@ class Scenario:
             engine=VERSION,
             config=config.VERSION,
             calendar=1,
-            policy=1,
+            policy=2,
             schema=1,
             settings=asdict(self),
             weeks=self.weeks,

@@ -1,0 +1,240 @@
+"""Paired comparisons. Never pool partial, smoke or mismatched runs."""
+
+from collections import defaultdict
+from pathlib import Path
+from random import Random
+from statistics import mean
+
+from .football import hold, require
+from .match import observe, validate
+from .model import Model
+from .runner import ProviderFailure, decide, read, run, save
+from .scenarios import SIGNALS, branch, load
+
+
+def interval(groups):
+    # Resample complete seed clusters to preserve cross-club dependence.
+    if len(groups) < 2:
+        return None
+    rng = Random(42)
+    values = list(groups.values())
+    samples = sorted(
+        sum(map(sum, s)) / sum(map(len, s))
+        for s in (rng.choices(values, k=len(values)) for _ in range(5000))
+    )
+    return [round(samples[i], 2) for i in (125, 4874)]
+
+
+def paired(root, pairs):
+    root = Path(root)
+    groups = defaultdict(list)
+    results = []
+    seen = set()
+    frozen = None
+    for candidate, baseline in pairs:
+        a, b = [read(root / x / "manifest.json") for x in (candidate, baseline)]
+        require(
+            a["settings"] == b["settings"] and b["manager"] == "adaptive",
+            "Unpaired comparison",
+        )
+        sc = a["settings"]
+        key = sc["club"], sc["seed"]
+        require(key not in seen, "Duplicate pair")
+        seen.add(key)
+        conditions = {**a, "run": None, "settings": dict(sc, club=None, seed=None)}
+        require(
+            frozen is None or frozen == conditions, "Comparison varies frozen settings"
+        )
+        frozen = conditions
+        c, d = [read(root / x / "result.json") for x in (candidate, baseline)]
+        delta = None
+        if c["complete"] and d["complete"] and a["weeks"] == 38:
+            delta = c["record"]["pts"] - d["record"]["pts"]
+            groups[sc["seed"]].append(delta)
+        results.append(
+            dict(
+                club=sc["club"],
+                seed=sc["seed"],
+                candidate=candidate,
+                baseline=baseline,
+                delta=delta,
+            )
+        )
+    values = [v for group in groups.values() for v in group]
+    return dict(
+        manager=frozen["manager"],
+        preset=frozen["settings"]["preset"],
+        pairs=results,
+        n=len(values),
+        mean=round(mean(values), 3) if values else None,
+        ci95=interval(groups),
+    )
+
+
+def report(root, pairs):
+    root = Path(root)
+    result = paired(root, pairs)
+    completed = 0
+    details = []
+    for pair in result["pairs"]:
+        details.extend(
+            [
+                f"## {pair['club']} · seed {pair['seed']} · Δ {pair['delta'] if pair['delta'] is not None else 'unscored'}",
+                "",
+            ]
+        )
+        for label in ("candidate", "baseline"):
+            folder = pair[label]
+            r = read(root / folder / "result.json")
+            completed += int(label == "candidate" and r["complete"])
+            stats = r["record"]
+            details.extend(
+                [
+                    f"### {label.title()} · {folder.split('-')[-2]}",
+                    "",
+                    f"{stats['p']} played · rank {stats['rank']} · {stats['pts']} pts · {stats['gd']:+} GD · "
+                    f"{stats['w']}W {stats['d']}D {stats['l']}L · £{r['spend']}m spent",
+                    "",
+                    f"{r['decisions']} decisions · {r['invalid']} invalid · {r['fallbacks']} fallbacks · "
+                    f"{r['calls']} model calls · {r['tokens']} tokens · cost {r['cost'] if r['cost'] is not None else 'unreported'}",
+                    "",
+                    "Completed" if r["complete"] else f"Incomplete — {r['failure']}",
+                    "",
+                    " · ".join(
+                        f"[{n}]({folder}/{n})"
+                        for n in (
+                            "manifest.json",
+                            "decisions.jsonl",
+                            "matches.jsonl",
+                            "result.json",
+                        )
+                    ),
+                    "",
+                    "|Rank|Club|P|W|D|L|GF|GA|GD|Pts|",
+                    "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+                ]
+            )
+            for row in r["table"]:
+                details.append(
+                    "|"
+                    + "|".join(
+                        str(row[k]) for k in "rank club p w d l gf ga gd pts".split()
+                    )
+                    + "|"
+                )
+            details.append("")
+    result["completion"] = completed / len(result["pairs"])
+    save(root / "report.json", result)
+    title = f"# {result['manager'].title()} vs adaptive · {result['preset']}"
+    headline = f"{result['n']} scored pairs · {completed}/{len(pairs)} candidate runs completed"
+    metric = (
+        f"Mean points above adaptive **{result['mean']:+g}**"
+        if result["n"]
+        else "No eligible full seasons"
+    )
+    uncertainty = (
+        f"95% paired bootstrap interval {result['ci95']}"
+        if result["ci95"]
+        else "Interval unavailable with fewer than two eligible seeds"
+    )
+    (root / "report.md").write_text(
+        "\n".join([title, "", headline, "", metric, "", uncertainty, "", *details])
+    )
+    return result
+
+
+def controller(manager, model):
+    if manager == "fake":
+        return Model()
+    if manager == "model":
+        require(model and model != "offline", "Set an explicit --model")
+        return Model(model)
+    return None
+
+
+def evaluate(root, scenarios, manager, model=None, resume=False):
+    pairs = []
+    for sc in scenarios:
+        ids = []
+        for kind in ("adaptive", manager):
+            policy = controller(kind, model)
+            if resume:
+                from .runner import manifest
+
+                info = manifest(
+                    sc,
+                    kind,
+                    getattr(policy, "metadata", {}) if sc.control != "scripted" else {},
+                )
+                if (Path(root) / info["run"] / "manifest.json").exists():
+                    r = run(sc, kind, policy, root, True)
+                    ids.append(r["run"])
+                    continue
+            r = run(sc, kind, policy, root)
+            ids.append(r["run"])
+        pairs.append(ids[::-1])
+        result = report(root, pairs)
+        print(
+            sc.club,
+            sc.seed,
+            "points above adaptive",
+            result["pairs"][-1]["delta"],
+            flush=True,
+        )
+        if r["failure"]:
+            break
+    return result
+
+
+def touch_study(root, manager="adaptive", model=None, count=100):
+    require(count > 0, "Need at least one continuation")
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    combined = {}
+    for name, signal in SIGNALS.items():
+        snapshot = load(name)
+        obs = observe(snapshot)
+        policy = controller(manager, model)
+        try:
+            action, _, errors, fallback = decide(
+                obs, policy, lambda a: validate(snapshot, 0, a)
+            )
+        except ProviderFailure as e:
+            combined[name] = dict(failure=str(e), usage=policy.usage)
+            continue
+        rows = []
+        example = None
+        for seed in range(count):
+            pair = [branch(snapshot, choice, seed) for choice in (action, hold(obs))]
+            if not example or (
+                example["candidate"]["score"] == example["baseline"]["score"]
+                and pair[0]["score"] != pair[1]["score"]
+            ):
+                example = dict(seed=seed, candidate=pair[0], baseline=pair[1])
+            rows.append(
+                dict(
+                    seed=seed,
+                    points=[r["points"] for r in pair],
+                    signal=[r[signal] for r in pair],
+                )
+            )
+        averages = {
+            k: [round(mean(r[k][t] for r in rows), 3) for t in range(2)]
+            for k in ("signal", "points")
+        }
+        combined[name] = dict(
+            manager=manager,
+            controller=getattr(policy, "metadata", {}),
+            action=action,
+            errors=errors,
+            fallback=fallback,
+            usage=getattr(policy, "usage", {}),
+            metric=signal,
+            means=averages,
+            rows=rows,
+            example_seed=example["seed"],
+        )
+        save(root / f"{name}.json", example)
+        print(name, signal, averages)
+    save(root / "touchline.json", combined)
+    return combined

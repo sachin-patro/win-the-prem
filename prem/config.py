@@ -1,6 +1,6 @@
 """Versioned simulation parameters. Regenerate snapshots after tuning."""
 
-VERSION = "1.0"
+VERSION = "1.1"
 CLUBS = {
     "ARS": ("Arsenal", 84),
     "AVL": ("Aston Villa", 78),
@@ -116,4 +116,5 @@ SQUAD = dict(
     noise=8,
     fees=(12, 18, 24, 32, 38, 48),
     improvement=5,
+    press_minimum=93,
 )

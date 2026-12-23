@@ -148,7 +148,10 @@ def opening(obs, strongest=False, coach=None):
         ]
         if rival["route"] == "central":
             cover = "center"
-        if obs.get("short_rest") or sum(p["fit"] for p in pool) / len(pool) < 86:
+        if (
+            obs.get("short_rest")
+            or sum(p["fit"] for p in pool) / len(pool) < SQUAD["press_minimum"]
+        ):
             press = "balanced"
     groups = {
         r: sorted([p for p in pool if p["role"] == r], key=value, reverse=True)

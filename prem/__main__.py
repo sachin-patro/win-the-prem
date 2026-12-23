@@ -122,6 +122,34 @@ def verify(args):
     )
 
 
+def benchmark(args):
+    from dataclasses import replace
+
+    from .league import DEVELOPMENT, HELD_OUT, PANEL
+    from .study import evaluate
+
+    sc = scenario(args)
+    scenarios = [sc]
+    if args.panel:
+        seeds = DEVELOPMENT if args.panel == "dev" else HELD_OUT
+        scenarios = [replace(sc, club=c, seed=i) for c in PANEL for i in seeds]
+    result = evaluate(args.root, scenarios, args.manager, args.model, args.resume)
+    print({k: v for k, v in result.items() if k != "pairs"})
+    print(args.root + "/report.md")
+
+
+def touch(args):
+    from .study import touch_study
+
+    touch_study(args.root, args.manager, args.model, args.count)
+
+
+def calibration(args):
+    from .calibration import calibrate
+
+    calibrate(args.root, args.club)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Win the Prem • simulated data")
     commands = parser.add_subparsers(required=True)
@@ -139,6 +167,26 @@ def main():
     check = commands.add_parser("replay")
     check.add_argument("path")
     check.set_defaults(run=verify)
+    evaluate = commands.add_parser("evaluate")
+    scenario_args(evaluate)
+    evaluate.add_argument("--panel", choices=["dev", "held"])
+    evaluate.add_argument(
+        "--manager", choices=["strongest", "fake", "model"], default="strongest"
+    )
+    evaluate.add_argument("--model")
+    evaluate.set_defaults(run=benchmark, root="runs/paired")
+    study = commands.add_parser("touchline")
+    study.add_argument(
+        "--manager", choices=["adaptive", "fake", "model"], default="adaptive"
+    )
+    study.add_argument("--model")
+    study.add_argument("--count", type=int, default=100)
+    study.add_argument("--root", default="runs/touchline")
+    study.set_defaults(run=touch)
+    dev = commands.add_parser("calibrate")
+    dev.add_argument("--root", default="runs/dev")
+    dev.add_argument("--club", default="FUL")
+    dev.set_defaults(run=calibration)
     args = parser.parse_args()
     args.run(args)
 
