@@ -1,0 +1,87 @@
+from copy import deepcopy
+import unittest
+from prem.football import Invalid, hold, touchline
+from prem.scenarios import branch, load, friendly
+from prem.match import advance, observe, score, stops
+
+
+class MatchTests(unittest.TestCase):
+    def reject(self, m, action):
+        before = deepcopy(m)
+        with self.assertRaises(Invalid):
+            advance(m, action)
+        self.assertEqual(m, before)
+
+    def test_reactions(self):
+        m = load("chase")
+        o = observe(m)
+        self.assertIn("injury", o["reasons"])
+        self.assertEqual(o["counts"][0], 9)
+        a = touchline(o)
+        self.assertEqual(a["subs"][0][0], o["forced"][0]["id"])
+        self.reject(m, dict(a, subs=a["subs"] * 2))
+        advance(m, a)
+        self.assertIn(a["subs"][0][1], m["sides"][0]["xi"])
+        self.reject(m, a)
+
+    def test_red_and_windows(self):
+        m = load("protect")
+        o = observe(m)
+        red = next(
+            e["player"] for e in m["events"] if e["kind"] == "red" and e["team"] == 0
+        )
+        self.assertEqual(o["counts"], [10, 11])
+        s = m["sides"][0]
+        self.reject(m, dict(stop=o["stop"], subs=[[red, s["bench"][0]]]))
+        s["windows"] = 0
+        self.reject(m, dict(stop=o["stop"], subs=[[s["xi"][0], s["bench"][0]]]))
+        m = load("press")
+        s = m["sides"][0]
+        advance(
+            m,
+            dict(
+                stop=observe(m)["stop"],
+                subs=[[s["xi"][0], s["bench"][0]], [s["xi"][1], s["bench"][1]]],
+            ),
+        )
+        self.assertEqual((s["subs"], s["windows"]), (3, 3))
+
+    def test_schedule_and_caps(self):
+        for seed in range(30):
+            m = advance(friendly(seed))
+            minutes = []
+            while m["minute"] < 90:
+                minutes.append(m["minute"])
+                advance(m, touchline(observe(m)))
+            self.assertTrue({45, 60, 75} <= set(minutes))
+            self.assertLessEqual(len(minutes), 5)
+            self.assertEqual(minutes, sorted(set(minutes)))
+
+    def test_emergency(self):
+        m = friendly(1)
+        m["minute"] = 78
+        s = m["sides"][0]
+        s["extra"] = 0
+        s["forced"] = [s["xi"].pop()]
+        stops(m, score(m), [])
+        self.assertEqual(m["events"][-1]["kind"], "emergency")
+        self.assertEqual((s["windows"], len(s["xi"])), (2, 11))
+
+    def test_branches(self):
+        m = load("protect")
+        o = observe(m)
+        self.assertEqual((o["score"], o["minute"]), ([1, 0], 75))
+        a = branch(m, touchline(o), 42)
+        b = branch(m, hold(o), 42)
+        self.assertEqual(a, branch(m, touchline(o), 42))
+        self.assertEqual(
+            a["events"][: len(m["events"])], b["events"][: len(m["events"])]
+        )
+        self.assertNotEqual(a["events"][-10:], b["events"][-10:])
+        m = load("press")
+        o = observe(m)
+
+        def losses(action):
+            return sum(branch(m, action, i)["own_third_losses"] for i in range(40))
+
+        self.assertLess(losses(touchline(o)), losses(hold(o)))

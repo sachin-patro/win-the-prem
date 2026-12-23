@@ -1,0 +1,1386 @@
+{
+ "events": [
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 1,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 2,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 3,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 4,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 5,
+   "pressure": "high",
+   "route": "left",
+   "team": 0,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 6,
+   "outcome": "miss",
+   "player": "FUL10",
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "xg": 0.105,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 7,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 8,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 9,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 10,
+   "pressure": "high",
+   "route": "left",
+   "team": 0,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 11,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 12,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": true,
+   "kind": "progress",
+   "minute": 13,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 14,
+   "outcome": "block",
+   "player": "FUL10",
+   "pressure": "high",
+   "route": "right",
+   "team": 0,
+   "xg": 0.13,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 15,
+   "outcome": "save",
+   "player": "BRE17",
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "xg": 0.129,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 16,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 17,
+   "outcome": "miss",
+   "player": "BRE18",
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "xg": 0.118,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 18,
+   "outcome": "block",
+   "player": "FUL09",
+   "pressure": "high",
+   "route": "left",
+   "team": 0,
+   "xg": 0.144,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 19,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 20,
+   "outcome": "block",
+   "player": "BRE09",
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "xg": 0.133,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 21,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 22,
+   "outcome": "block",
+   "player": "BRE08",
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "xg": 0.133,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 23,
+   "outcome": "save",
+   "player": "BRE10",
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "xg": 0.092,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 24,
+   "outcome": "miss",
+   "player": "BRE09",
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "xg": 0.105,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 25,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 26,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 27,
+   "outcome": "miss",
+   "player": "BRE18",
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "xg": 0.116,
+   "zone": "box"
+  },
+  {
+   "kind": "yellow",
+   "lane": "left",
+   "minute": 27,
+   "player": "FUL10",
+   "second": false,
+   "team": 0
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 28,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 29,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 30,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 31,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 32,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 33,
+   "outcome": "block",
+   "player": "FUL06",
+   "pressure": "high",
+   "route": "right",
+   "team": 0,
+   "xg": 0.132,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 34,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": true,
+   "kind": "turnover",
+   "minute": 35,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 36,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 37,
+   "outcome": "miss",
+   "player": "BRE11",
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "xg": 0.129,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 38,
+   "pressure": "high",
+   "route": "left",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 39,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 40,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 41,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 42,
+   "outcome": "block",
+   "player": "FUL10",
+   "pressure": "high",
+   "route": "right",
+   "team": 0,
+   "xg": 0.13,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 43,
+   "outcome": "goal",
+   "player": "FUL10",
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "xg": 0.105,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 44,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 45,
+   "outcome": "block",
+   "player": "BRE09",
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "xg": 0.101,
+   "zone": "box"
+  },
+  {
+   "kind": "change",
+   "minute": 45,
+   "plan": {
+    "cover": "center",
+    "formation": "4-3-3",
+    "outlet": false,
+    "press": "high",
+    "route": "wide"
+   },
+   "subs": [],
+   "team": 1,
+   "vacant": [],
+   "xi": [
+    "BRE01",
+    "BRE03",
+    "BRE05",
+    "BRE04",
+    "BRE02",
+    "BRE09",
+    "BRE08",
+    "BRE17",
+    "BRE11",
+    "BRE10",
+    "BRE18"
+   ]
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 46,
+   "outcome": "miss",
+   "player": "BRE11",
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "xg": 0.128,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 47,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 48,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 49,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 50,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 51,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 52,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 53,
+   "outcome": "block",
+   "player": "FUL10",
+   "pressure": "high",
+   "route": "right",
+   "team": 0,
+   "xg": 0.13,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 54,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 55,
+   "outcome": "save",
+   "player": "BRE18",
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "xg": 0.115,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 56,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 57,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 58,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 59,
+   "pressure": "high",
+   "route": "left",
+   "team": 0,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 60,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "final"
+  },
+  {
+   "kind": "change",
+   "minute": 60,
+   "plan": {
+    "cover": "center",
+    "formation": "4-3-3",
+    "outlet": true,
+    "press": "high",
+    "route": "direct"
+   },
+   "subs": [],
+   "team": 1,
+   "vacant": [],
+   "xi": [
+    "BRE01",
+    "BRE03",
+    "BRE05",
+    "BRE04",
+    "BRE02",
+    "BRE09",
+    "BRE08",
+    "BRE17",
+    "BRE11",
+    "BRE10",
+    "BRE18"
+   ]
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 61,
+   "outcome": "block",
+   "player": "BRE11",
+   "pressure": "balanced",
+   "route": "direct",
+   "team": 1,
+   "xg": 0.073,
+   "zone": "box"
+  },
+  {
+   "kind": "red",
+   "lane": "center",
+   "minute": 61,
+   "player": "FUL10",
+   "second": true,
+   "team": 0
+  },
+  {
+   "kind": "change",
+   "minute": 61,
+   "plan": {
+    "cover": "center",
+    "formation": "4-3-3",
+    "outlet": true,
+    "press": "high",
+    "route": "wide"
+   },
+   "subs": [],
+   "team": 1,
+   "vacant": [],
+   "xi": [
+    "BRE01",
+    "BRE03",
+    "BRE05",
+    "BRE04",
+    "BRE02",
+    "BRE09",
+    "BRE08",
+    "BRE17",
+    "BRE11",
+    "BRE10",
+    "BRE18"
+   ]
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 62,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "kind": "yellow",
+   "lane": "left",
+   "minute": 62,
+   "player": "FUL04",
+   "second": false,
+   "team": 0
+  },
+  {
+   "counter": true,
+   "kind": "progress",
+   "minute": 63,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 64,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 65,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 66,
+   "outcome": "block",
+   "player": "BRE18",
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "xg": 0.113,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 67,
+   "pressure": "high",
+   "route": "left",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "shot",
+   "minute": 68,
+   "outcome": "miss",
+   "player": "FUL14",
+   "pressure": "high",
+   "route": "left",
+   "team": 0,
+   "xg": 0.135,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 69,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": false,
+   "kind": "progress",
+   "minute": 70,
+   "pressure": "balanced",
+   "route": "left",
+   "team": 1,
+   "zone": "final"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 71,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": true,
+   "kind": "turnover",
+   "minute": 72,
+   "pressure": "balanced",
+   "route": "right",
+   "team": 1,
+   "zone": "midfield"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 73,
+   "pressure": "high",
+   "route": "center",
+   "team": 0,
+   "zone": "own"
+  },
+  {
+   "counter": true,
+   "kind": "progress",
+   "minute": 74,
+   "pressure": "balanced",
+   "route": "center",
+   "team": 1,
+   "zone": "box"
+  },
+  {
+   "counter": false,
+   "kind": "turnover",
+   "minute": 75,
+   "pressure": "high",
+   "route": "right",
+   "team": 0,
+   "zone": "midfield"
+  }
+ ],
+ "id": "friendly-FUL-BRE",
+ "managed": 0,
+ "minute": 75,
+ "seed": 26,
+ "sides": [
+  {
+   "bench": [
+    "FUL12",
+    "FUL16",
+    "FUL21",
+    "FUL18",
+    "FUL19",
+    "FUL11",
+    "FUL22",
+    "FUL15",
+    "FUL13"
+   ],
+   "club": "FUL",
+   "extra": 1,
+   "forced": [],
+   "last": 61,
+   "plan": {
+    "cover": "center",
+    "formation": "4-5-1",
+    "outlet": false,
+    "press": "balanced",
+    "route": "central"
+   },
+   "played": {
+    "FUL01": 75,
+    "FUL02": 75,
+    "FUL03": 75,
+    "FUL04": 75,
+    "FUL05": 75,
+    "FUL06": 75,
+    "FUL07": 75,
+    "FUL08": 75,
+    "FUL09": 75,
+    "FUL10": 61,
+    "FUL11": 0,
+    "FUL12": 0,
+    "FUL13": 0,
+    "FUL14": 75,
+    "FUL15": 0,
+    "FUL16": 0,
+    "FUL18": 0,
+    "FUL19": 0,
+    "FUL21": 0,
+    "FUL22": 0
+   },
+   "players": {
+    "FUL01": {
+     "fit": 90.6400000000005,
+     "form": 0,
+     "id": "FUL01",
+     "name": "Zak Costa",
+     "out": 0,
+     "rating": 70,
+     "role": "G",
+     "yellow": false
+    },
+    "FUL02": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL02",
+     "name": "Isaac Park",
+     "out": 0,
+     "rating": 78,
+     "role": "D",
+     "yellow": false
+    },
+    "FUL03": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL03",
+     "name": "Hamza Adey",
+     "out": 0,
+     "rating": 73,
+     "role": "D",
+     "yellow": false
+    },
+    "FUL04": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL04",
+     "name": "Andre Moore",
+     "out": 0,
+     "rating": 74,
+     "role": "D",
+     "yellow": true
+    },
+    "FUL05": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL05",
+     "name": "Diego Keane",
+     "out": 0,
+     "rating": 78,
+     "role": "D",
+     "yellow": false
+    },
+    "FUL06": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL06",
+     "name": "Lou Hall",
+     "out": 0,
+     "rating": 74,
+     "role": "M",
+     "yellow": false
+    },
+    "FUL07": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL07",
+     "name": "Matteo Keane",
+     "out": 0,
+     "rating": 74,
+     "role": "M",
+     "yellow": false
+    },
+    "FUL08": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL08",
+     "name": "Oli Adey",
+     "out": 0,
+     "rating": 74,
+     "role": "M",
+     "yellow": false
+    },
+    "FUL09": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL09",
+     "name": "Leo Ahmed",
+     "out": 0,
+     "rating": 77,
+     "role": "M",
+     "yellow": false
+    },
+    "FUL10": {
+     "fit": 76.20999999999997,
+     "form": 0,
+     "id": "FUL10",
+     "name": "Lou Fox",
+     "out": 0,
+     "rating": 73,
+     "role": "F",
+     "yellow": true
+    },
+    "FUL11": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL11",
+     "name": "Isak Veiga",
+     "out": 0,
+     "rating": 70,
+     "role": "F",
+     "yellow": false
+    },
+    "FUL12": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL12",
+     "name": "Miro Lake",
+     "out": 0,
+     "rating": 65,
+     "role": "G",
+     "yellow": false
+    },
+    "FUL13": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL13",
+     "name": "Diego Silva",
+     "out": 0,
+     "rating": 66,
+     "role": "D",
+     "yellow": false
+    },
+    "FUL14": {
+     "fit": 70.74999999999996,
+     "form": 0,
+     "id": "FUL14",
+     "name": "Isaac Fox",
+     "out": 0,
+     "rating": 72,
+     "role": "M",
+     "yellow": false
+    },
+    "FUL15": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL15",
+     "name": "Javi Reid",
+     "out": 0,
+     "rating": 67,
+     "role": "F",
+     "yellow": false
+    },
+    "FUL16": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL16",
+     "name": "Isaac Silva",
+     "out": 0,
+     "rating": 73,
+     "role": "D",
+     "yellow": false
+    },
+    "FUL18": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL18",
+     "name": "Diego Adey",
+     "out": 0,
+     "rating": 73,
+     "role": "F",
+     "yellow": false
+    },
+    "FUL19": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL19",
+     "name": "Davi Saito",
+     "out": 0,
+     "rating": 72,
+     "role": "D",
+     "yellow": false
+    },
+    "FUL21": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL21",
+     "name": "Hari Reid",
+     "out": 0,
+     "rating": 70,
+     "role": "M",
+     "yellow": false
+    },
+    "FUL22": {
+     "fit": 100,
+     "form": 0,
+     "id": "FUL22",
+     "name": "Santi Veiga",
+     "out": 0,
+     "rating": 69,
+     "role": "D",
+     "yellow": false
+    }
+   },
+   "subs": 5,
+   "windows": 3,
+   "xi": [
+    "FUL01",
+    "FUL02",
+    "FUL05",
+    "FUL04",
+    "FUL03",
+    "FUL09",
+    "FUL06",
+    "FUL07",
+    "FUL08",
+    "FUL14"
+   ]
+  },
+  {
+   "bench": [
+    "BRE12",
+    "BRE19",
+    "BRE06",
+    "BRE15",
+    "BRE07",
+    "BRE20",
+    "BRE22",
+    "BRE16",
+    "BRE13"
+   ],
+   "club": "BRE",
+   "extra": 1,
+   "forced": [],
+   "last": 61,
+   "plan": {
+    "cover": "center",
+    "formation": "4-3-3",
+    "outlet": true,
+    "press": "high",
+    "route": "wide"
+   },
+   "played": {
+    "BRE01": 75,
+    "BRE02": 75,
+    "BRE03": 75,
+    "BRE04": 75,
+    "BRE05": 75,
+    "BRE06": 0,
+    "BRE07": 0,
+    "BRE08": 75,
+    "BRE09": 75,
+    "BRE10": 75,
+    "BRE11": 75,
+    "BRE12": 0,
+    "BRE13": 0,
+    "BRE15": 0,
+    "BRE16": 0,
+    "BRE17": 75,
+    "BRE18": 75,
+    "BRE19": 0,
+    "BRE20": 0,
+    "BRE22": 0
+   },
+   "players": {
+    "BRE01": {
+     "fit": 85.27200000000023,
+     "form": 0,
+     "id": "BRE01",
+     "name": "Javi Hall",
+     "out": 0,
+     "rating": 71,
+     "role": "G",
+     "yellow": false
+    },
+    "BRE02": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE02",
+     "name": "Isak Ahmed",
+     "out": 0,
+     "rating": 69,
+     "role": "D",
+     "yellow": false
+    },
+    "BRE03": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE03",
+     "name": "Javi Lake",
+     "out": 0,
+     "rating": 76,
+     "role": "D",
+     "yellow": false
+    },
+    "BRE04": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE04",
+     "name": "Isak Chaplin",
+     "out": 0,
+     "rating": 70,
+     "role": "D",
+     "yellow": false
+    },
+    "BRE05": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE05",
+     "name": "Davi Park",
+     "out": 0,
+     "rating": 71,
+     "role": "D",
+     "yellow": false
+    },
+    "BRE06": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE06",
+     "name": "Isak Lima",
+     "out": 0,
+     "rating": 70,
+     "role": "M",
+     "yellow": false
+    },
+    "BRE07": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE07",
+     "name": "Leo Reid",
+     "out": 0,
+     "rating": 69,
+     "role": "M",
+     "yellow": false
+    },
+    "BRE08": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE08",
+     "name": "Santi Chaplin",
+     "out": 0,
+     "rating": 75,
+     "role": "M",
+     "yellow": false
+    },
+    "BRE09": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE09",
+     "name": "Lou Santos",
+     "out": 0,
+     "rating": 77,
+     "role": "M",
+     "yellow": false
+    },
+    "BRE10": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE10",
+     "name": "Isak Reid",
+     "out": 0,
+     "rating": 70,
+     "role": "F",
+     "yellow": false
+    },
+    "BRE11": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE11",
+     "name": "Zak Moore",
+     "out": 0,
+     "rating": 77,
+     "role": "F",
+     "yellow": false
+    },
+    "BRE12": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE12",
+     "name": "Remi Patel",
+     "out": 0,
+     "rating": 69,
+     "role": "G",
+     "yellow": false
+    },
+    "BRE13": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE13",
+     "name": "Javi Patel",
+     "out": 0,
+     "rating": 65,
+     "role": "D",
+     "yellow": false
+    },
+    "BRE15": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE15",
+     "name": "Santi Saito",
+     "out": 0,
+     "rating": 64,
+     "role": "F",
+     "yellow": false
+    },
+    "BRE16": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE16",
+     "name": "Javi Reid",
+     "out": 0,
+     "rating": 66,
+     "role": "D",
+     "yellow": false
+    },
+    "BRE17": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE17",
+     "name": "Kai Hughes",
+     "out": 0,
+     "rating": 72,
+     "role": "M",
+     "yellow": false
+    },
+    "BRE18": {
+     "fit": 53.975000000000215,
+     "form": 0,
+     "id": "BRE18",
+     "name": "Javi Ahmed",
+     "out": 0,
+     "rating": 69,
+     "role": "F",
+     "yellow": false
+    },
+    "BRE19": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE19",
+     "name": "Hari Lima",
+     "out": 0,
+     "rating": 69,
+     "role": "D",
+     "yellow": false
+    },
+    "BRE20": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE20",
+     "name": "Diego Keane",
+     "out": 0,
+     "rating": 69,
+     "role": "M",
+     "yellow": false
+    },
+    "BRE22": {
+     "fit": 100,
+     "form": 0,
+     "id": "BRE22",
+     "name": "Hari Reid",
+     "out": 0,
+     "rating": 68,
+     "role": "D",
+     "yellow": false
+    }
+   },
+   "subs": 5,
+   "windows": 3,
+   "xi": [
+    "BRE01",
+    "BRE03",
+    "BRE05",
+    "BRE04",
+    "BRE02",
+    "BRE09",
+    "BRE08",
+    "BRE17",
+    "BRE11",
+    "BRE10",
+    "BRE18"
+   ]
+  }
+ ],
+ "waiting": {
+  "0": [
+   "scheduled"
+  ],
+  "1": [
+   "scheduled"
+  ]
+ }
+}
