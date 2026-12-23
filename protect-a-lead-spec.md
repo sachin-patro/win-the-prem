@@ -1,51 +1,46 @@
-# Protect a 1–0 Lead
+# Protect the Lead — full game spec
 
-## Goal
+Build a playable, single-player soccer tactics game for the browser. The player coaches from the touchline, changes tactics as the match unfolds, and sees the consequences in an animated pitch and match feed. One match should take about four to eight minutes at normal speed. The game opens directly to a menu with three playable modes.
 
-Build a small soccer simulator and use it to fine-tune an open-weight language model on Prime Intellect. The model plays the closing 15 minutes of a match while leading 1–0 with ten players. Find out whether training helps it hold the lead more often than the same model before training and a coach that always sits deep.
+## Game modes
 
-Build and verify the local simulator first. Then prepare one short hosted RL run with a saved checkpoint. The scope of the experiment is tactical decision-making inside this simulator.
+| Mode | Starting point | Finish |
+| --- | --- | --- |
+| **Quick Match** | Pick two fictional clubs and kick off at 0–0 with eleven players each. | Play 90 minutes and show the result, match stats, and decisive events. |
+| **Touchline Cup** | Pick one of four clubs in a single round-robin competition. | Coach all three fixtures, then show the final table and crown the winner or joint winners. |
+| **Protect the Lead** | Take over at minute 75, up 1–0 with ten players and one substitution left. | Play through minute 90 and classify the final score as a win, draw, or loss. |
 
-## The game
+Give the four clubs distinct colors, strengths, and AI tendencies. For instance, one team creates chances from wide overloads, one presses high, one attacks through the middle, and one counters quickly. Use original names and a shared set of game rules. Quick Match should allow an instant rematch. The challenge should support retrying the same scenario or drawing a new one. Cup ties are broken by points, goal difference, then goals scored, with shared placing if clubs remain tied. Show those rules on the table. Award one Cup result per fixture and simulate the remaining AI fixture in each round with the same match engine.
 
-Each episode starts at minute 75, with our team up 1–0, down a player, and with one substitution left. The coach makes one decision at minutes 75, 80, and 85. At each decision, show the score, remaining substitution, wide defender fatigue, and a short match report with clues about where the opponent is creating pressure. The opponent favors either wide attacks or central overloads. Keep its underlying strategy and the simulation probabilities private. Include occasional misleading clues so the coach can use observations across turns.
+## What the player does
 
-For example, at 80 minutes the score is still 1–0. The opposing winger has reached the byline twice, our fullback is fading, and their midfielders have started making late runs. The coach must decide whether to reinforce the flank, close the middle, keep an outlet high, sit deep, or use the last sub.
+1. **Read the match.** Keep the clock, score, cards, stamina, and remaining substitutions visible. Show recent attacks and short tactical clues, such as “Their right winger has beaten our defender twice.” Pitch highlights and the feed should describe the same events.
+2. **Change the plan.** Pick a defensive shape (**Low block**, **Balanced**, or **High press**) and a route to goal (**Through the middle**, **Use the wings**, or **Direct to the striker**). Show the active plan and any changes queued for the next simulation window. Give each choice a brief explanation of its trade-off.
+3. **Make substitutions.** Choose a tired player and a bench player from a small roster with positions and stamina. Apply each valid swap once, refresh the relevant position’s stamina, and reflect the change in the lineup and feed. Full matches use three substitutions under this competition’s rules. The challenge starts with one left.
+4. **Manage the clock.** Provide pause, normal speed, fast-forward, and a continue button at halftime. Allow tactical planning while paused. Keep the player in control at full time and require a clear action to advance the Cup.
 
-| Action | Effect |
-| --- | --- |
-| `SIT_DEEP` | Reduces both kinds of threat moderately and offers few counterattacks. |
-| `PROTECT_WIDE` | Reduces wide threat and leaves more space in the middle. |
-| `PACK_MIDDLE` | Reduces central threat and gives up more space out wide. |
-| `KEEP_OUTLET_HIGH` | Increases our counterattacking chance at the cost of some defensive cover. |
-| `FRESH_LEGS` | Uses the last sub to reduce wide defender fatigue while retaining the current tactic. Available once per episode. |
+A typical decision should have context. At 82 minutes, the opponent has pushed both fullbacks high and our winger is tiring. A low block may protect the box but give up repeated crosses. A fresh defender can improve that flank, and a direct outlet can punish the space behind their fullbacks. Let the player see which part of the plan took effect in the next few possessions.
 
-After a legal action, simulate five minutes, return a short account of what happened, and update the score, fatigue, and time. Continue after an equalizer or a second goal. End at minute 90. The simulator alone decides the result. Award **1 for a win, ⅓ for a draw, and 0 for a loss**. Report the win rate separately. An illegal action or a rollout that ends before full time scores 0 and is logged separately. Track provider or runner failures separately from tactical losses.
+## Match simulation
 
-### Simulator defaults
+Build a seeded simulation module independent of rendering and browser timers. Advance game time in short windows and resolve multiple possessions per window. Determine the attacking team, approach, chance quality, and result from club attributes, tactics, player fitness, player count, and the current score. Derive shots, shots on target, possession, goals, cards, and feed entries from actual simulated events. Include a small number of recognizable events such as interceptions, breaks, crosses, saves, and goals. Use those events to drive the pitch animation.
 
-- Use synthetic scenarios and a standard-library Python simulator. Sample initial wide defender fatigue from 35–75 on a 0–100 scale. Increase it each segment, with extra fatigue when defending wide pressure. A substitution removes 35 fatigue, floored at zero. Start in `SIT_DEEP`.
-- For each five-minute segment, choose a pressure lane that matches the opponent’s preference 80% of the time. Use separate random draws for opponent pressure, clues, and each team scoring. Make the most recent clue favor the upcoming lane about 75% of the time. Keep fatigue effects, scoring rates, and clue accuracy in one readable configuration.
-- Start with a 0.28 opponent goal probability per segment before adjustments. Use wide/central multipliers of `0.82/0.82` for `SIT_DEEP`, `0.48/1.16` for `PROTECT_WIDE`, `1.16/0.48` for `PACK_MIDDLE`, and `1.06/1.06` for `KEEP_OUTLET_HIGH`. For wide attacks, add up to 0.10 as fatigue approaches 100. Start with respective scoring probabilities of `0.025`, `0.045`, `0.045`, and `0.12` for our team. Clamp probabilities to valid ranges. These are starting values for gameplay calibration.
-- Give every scenario a stable ID and seed. For a given seed and turn, reuse the same exogenous random draws across policies, even when they choose different tactics. A seed plus an action sequence must reproduce the same match. Never expose seeds, hidden lane choices, or future draws in model observations.
+Give each tactic a measurable cost. A high press wins some balls earlier but drains stamina and leaves space when beaten. A low block protects the center but concedes territory. Wing play stretches narrow opponents and depends on fresh wide players. Direct play can bypass a press and concedes more possessions when the striker is isolated. Have the AI react to game state, such as chasing a goal late or protecting a lead, while preserving each club’s tendencies. Keep balance values in one configuration that Astra can tune from headless match results.
 
-## Local implementation and checks
+Separate simulation randomness from animation and UI timers. The same seed and sequence of applied decisions must reproduce the same event log and result at any speed. Switch tactics at documented boundaries, count substitutions and goals exactly once, stop the clock at full time, and make Tab switching or refreshing safe. Use a seeded default scenario for the first challenge so the initial experience is reproducible.
 
-Deliver a playable terminal demo, automated tests, and a script that evaluates policies without a model API. Run at least a fixed `SIT_DEEP` coach, fixed `PROTECT_WIDE` and `PACK_MIDDLE` coaches, a fixed `KEEP_OUTLET_HIGH` coach, and a scripted coach that responds to the visible clues and fatigue. Report wins, draws, losses, average reward, and results by opponent style. Save at least one readable match replay.
+## Interface and delivery
 
-Use disjoint development, training, and held-out seed ranges. Reserve 400 held-out matches, balanced across opponent styles. Calibrate only on development matches. On development seeds, check that `PROTECT_WIDE` beats `PACK_MIDDLE` against wide opponents and that the ordering reverses against central opponents. The scripted coach should beat the best fixed tactic on average reward across both styles before a paid run is worth attempting. If it cannot, revise the game locally and show the baseline comparisons. Cover deterministic replay, one-sub enforcement, three-turn termination, exact reward mapping, and isolation between concurrent episodes in tests.
+- Build a responsive **touchline dashboard**. On desktop, put the pitch and scoreboard at the center, the match feed beside the pitch, and the player’s controls within reach. On mobile, prioritize the visible score, pitch, and tactics, with the feed and stats below. Use real button states, readable contrast, keyboard navigation, and a reduced-motion treatment for pitch animation.
+- Show halftime and full-time summaries with a clear scoreline, substitutions, key events, and comparative stats. The Cup view shows played fixtures, the next opponent, and standings. The challenge result shows whether the lead held and offers a rematch.
+- Save the current match and Cup progress in the browser, including the seed, simulation state, and decisions. Resume from the last committed simulation window. Offer **Continue** and **New Game** from the menu, and confirm before overwriting an active save.
+- Deliver the playable game, a README with exact run and test commands, and the tests. Use local game logic and built-in opponent AI so Astra can run it in a browser from a fresh checkout. Pick the simplest maintainable browser stack that supports the game and whatever tests it needs.
 
-## Prime Intellect integration
+## Acceptance checks
 
-1. **Wrap the simulator in a Verifiers v1 taskset.** Read Prime’s [environment-authoring skill](https://github.com/PrimeIntellect-ai/verifiers/blob/main/skills/create-environments/SKILL.md) before writing the wrapper. Try the built-in `null` harness with a stateful `choose_tactic` tool that accepts one allowed action and returns the next observation. Keep match state per episode and finalize the score from simulator state. Verify that the selected model and runtime support this multi-turn tool loop before dispatch. Reuse the simulator unchanged in local and hosted runs. [Building environments](https://docs.primeintellect.ai/verifiers/building-environments) · [Harnesses](https://docs.primeintellect.ai/verifiers/harnesses)
-2. **Prepare a small Hosted RL run.** Use a supported small instruction model with verified tool calling, `mode = "rl"`, one trainer GPU and one inference GPU, a short step limit, and `[ckpt]` configured to save the final checkpoint. Generate scenario seeds in the taskset. Prepare a *private* Environments Hub package for the run and pin its version in the config after publication is approved. Run a local scripted or mock-model integration check first. [Hosted RL configuration](https://docs.primeintellect.ai/hosted-training/hosted-rl)
-3. **Preflight on the personal workspace.** Check `prime train gpus`, confirm on-demand access and available funds, and use `prime train validate <config>` against the published package before dispatch. Present the GPU type, two-GPU hourly rate, step limit, proposed maximum billed runtime, and expected charge for approval. The last observed rate was **$3.89 per GPU-hour** on an RTX Pro 6000, or **$7.78/hour** for two GPUs. At that rate, ten billed minutes costs about **$1.30** in GPU time. This is a cost example. Refresh the rate and account for model startup, evaluation time, and any trace storage. Get explicit approval before publishing the package or starting any paid training, evaluation, or deployment. [Training billing](https://docs.primeintellect.ai/hosted-training/billing)
-4. **Measure improvement.** Compare the starting weights and the final checkpoint on the same held-out scenarios with the same action protocol and sampling settings. Run this comparison inside the training job if the supported configuration can evaluate both checkpoints, or price and approve the separate evaluation path. Keep the held-out scenarios out of training and tuning. Compare the model with the scripted baselines and report invalid-action rates alongside win, draw, and loss rates. Treat improvement as a result to measure. A completed run can be informative even if win rate stays flat.
-
-If the user chooses the lower-cost managed training path, generate prompt/action demonstrations by simulating each candidate action over multiple continuations and selecting the best by expected reward. Train on those examples with one-GPU Hosted SFT and score the resulting model in the same three-turn game. Use the separately approved SFT volume and training budget for that path. [Hosted SFT](https://docs.primeintellect.ai/hosted-training/hosted-sft)
-
-## Handoff and completion
-
-- Provide a README with exact local play, evaluation, test, and Prime commands. Include the simulator, the Verifiers package, the training config, and the results of the local calibration checks.
-- For an approved hosted run, provide the run ID and dashboard link, model and environment versions, terminal status, checkpoint step and readiness, measured usage where available, before/after metrics, and one match replay that illustrates a decision the model made.
-- If approval, account access, or runtime compatibility blocks cloud execution, finish the local deliverables and record the specific blocker and verified preflight results.
+- Complete a Quick Match from kickoff to full time. Change tactics while paused, resume, make a legal substitution, and verify that the feed, scoreboard, and final stats agree.
+- Complete all three player fixtures of the Cup. Verify AI scores, points, goal differences, tie handling, and the final standings independently from the standings view.
+- Start Protect the Lead at 75 minutes, 1–0, ten players, one remaining substitution. Find reproducible seeds for a win, draw, and loss so each result screen can be checked.
+- Refresh mid-match and resume. Finish with the same seed and recorded decisions at two playback speeds and confirm identical results and event logs.
+- Run headless batches with the same seeds across tactics. Check that the tactics have the intended trade-offs and that the same fixed plan does not dominate every club or match state. Record any balance adjustments in the README.
+- Play the menu, match controls, and result screens on desktop and a narrow mobile viewport. Check keyboard focus, pause/resume, and the ability to reach all controls without clipping.
