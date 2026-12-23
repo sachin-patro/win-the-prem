@@ -1,10 +1,10 @@
 """League calendar, scenario manifest and the three football tools."""
 
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from random import Random
 
-from . import VERSION, config, match
+from . import VERSION, config, match, rosters
 from .config import CLUBS, COACHES, FATIGUE, SHAPES, SQUAD, TACTICS
 from .football import check_selection, fields, opening, player, require, squad
 
@@ -26,12 +26,22 @@ class Scenario:
     depth: int | None = None
     injury: bool = False
     noisy: bool = False
-    coaches: dict = field(
-        default_factory=lambda: {c: list(COACHES)[i % 4] for i, c in enumerate(CLUBS)}
-    )
+    roster: str = "simulated"
+    coaches: dict | None = None
+
+    @property
+    def clubs(self):
+        return CLUBS if self.roster == "simulated" else rosters.CURRENT
 
     def __post_init__(self):
-        if self.depth is None:
+        require(self.roster in ("simulated", rosters.SEASON), "Unknown roster")
+        if self.coaches is None:
+            object.__setattr__(
+                self,
+                "coaches",
+                {c: list(COACHES)[i % 4] for i, c in enumerate(self.clubs)},
+            )
+        if self.depth is None and (self.roster == "simulated" or self.preset == "thin"):
             object.__setattr__(
                 self, "depth", 16 if self.preset == "thin" else SQUAD["depth"]
             )
@@ -39,13 +49,18 @@ class Scenario:
             self.preset in PRESETS and self.control in CONTROLS,
             "Unknown preset/control",
         )
-        require(type(self.club) is str and self.club in CLUBS, "Unknown club")
+        require(type(self.club) is str and self.club in self.clubs, "Unknown club")
         require(
             type(self.seed) is int and type(self.budget) is int and self.budget >= 0,
             "Invalid seed or budget",
         )
         require(
-            type(self.depth) is int and 15 <= self.depth <= 30, "Depth must be 15–30"
+            self.depth is None
+            or (
+                type(self.depth) is int
+                and 15 <= self.depth <= (30 if self.roster == "simulated" else 34)
+            ),
+            "Invalid depth",
         )
         require(
             type(self.noisy) is bool and type(self.injury) is bool,
@@ -53,7 +68,7 @@ class Scenario:
         )
         require(
             type(self.coaches) is dict
-            and self.coaches.keys() == CLUBS.keys()
+            and self.coaches.keys() == self.clubs.keys()
             and all(type(v) is str and v in COACHES for v in self.coaches.values()),
             "Invalid opponent pool",
         )
@@ -67,14 +82,22 @@ class Scenario:
         return SHORT if self.preset == "congested" else ()
 
     def manifest(self):
+        settings = asdict(self)
+        extra = {}
+        if self.roster == "simulated":
+            # Preserve the v1 manifest and run IDs for published comparisons.
+            del settings["roster"]
+        else:
+            extra["roster_data"] = rosters.roster_id()
         return dict(
+            **extra,
             version=1,
             engine=VERSION,
             config=config.VERSION,
             calendar=1,
             policy=2,
             schema=1,
-            settings=asdict(self),
+            settings=settings,
             weeks=self.weeks,
             short_rest_before=list(self.short),
             coaches={
@@ -84,8 +107,8 @@ class Scenario:
         )
 
 
-def schedule(seed):
-    order = list(CLUBS)
+def schedule(seed, clubs=CLUBS):
+    order = list(clubs)
     Random(f"{seed}:calendar").shuffle(order)
     rounds = []
     for w in range(19):
@@ -98,8 +121,8 @@ def schedule(seed):
     return rounds + [[(a, b) for b, a in games] for games in rounds]
 
 
-def standings(results):
-    rows = {c: dict(club=c, p=0, w=0, d=0, l=0, gf=0, ga=0, gd=0, pts=0) for c in CLUBS}
+def standings(results, clubs=CLUBS):
+    rows = {c: dict(club=c, p=0, w=0, d=0, l=0, gf=0, ga=0, gd=0, pts=0) for c in clubs}
     for home, away, x, y in results:
         for c, a, b in ((home, x, y), (away, y, x)):
             r = rows[c]
@@ -123,16 +146,24 @@ class League:
     def __init__(self, scenario=None):
         scenario = scenario or Scenario()
         self.sc = deepcopy(scenario)
-        self.calendar = schedule(scenario.seed)
+        self.clubs = scenario.clubs
+        self.calendar = schedule(scenario.seed, self.clubs)
         self.club = scenario.club
-        self.squads = {
-            c: squad(
-                scenario.seed, c, scenario.depth if c == self.club else SQUAD["depth"]
-            )
-            for c in CLUBS
-        }
+        self.squads = (
+            rosters.squads(self.club, scenario.depth)
+            if scenario.roster == rosters.SEASON
+            else {
+                c: squad(
+                    scenario.seed,
+                    c,
+                    scenario.depth if c == self.club else SQUAD["depth"],
+                )
+                for c in self.clubs
+            }
+        )
         self.budgets = {
-            c: scenario.budget if c == self.club else SQUAD["budget"] for c in CLUBS
+            c: scenario.budget if c == self.club else SQUAD["budget"]
+            for c in self.clubs
         }
         self.week = 1
         self.current = None
@@ -163,8 +194,10 @@ class League:
         rng.shuffle(roles)
         for k, fee in enumerate(SQUAD["fees"]):
             pid = f"{c}T{self.week}-{k}"
-            grade = CLUBS[c][1] + k + SQUAD["improvement"] - 3 + rng.randint(-3, 3)
+            grade = self.clubs[c][1] + k + SQUAD["improvement"] - 3 + rng.randint(-3, 3)
             p = player(self.sc.seed, pid, roles[k], grade)
+            if self.sc.roster == rosters.SEASON:
+                rosters.generated_profile(p)
             error = (
                 Random(f"{self.sc.seed}:noise:{pid}").randint(
                     -SQUAD["noise"], SQUAD["noise"]
@@ -175,7 +208,12 @@ class League:
             offers[pid] = (
                 p,
                 dict(
-                    id=pid, name=p["name"], role=p["role"], grade=grade + error, fee=fee
+                    id=pid,
+                    name=p["name"],
+                    role=p["role"],
+                    grade=grade + error,
+                    fee=fee,
+                    **({"generated": True} if p.get("generated") else {}),
                 ),
             )
         return offers
@@ -191,7 +229,7 @@ class League:
     def observe(self):
         if self.current:
             return match.observe(self.current)
-        table = standings(self.results)
+        table = standings(self.results, self.clubs)
         summary = dict(
             club=self.club,
             week=self.week,
@@ -221,6 +259,10 @@ class League:
             route=COACHES[style][2],
         )
         summary.update(self.preview(self.club))
+        if self.sc.roster == rosters.SEASON:
+            summary["roster"] = (
+                "2026/27 GW16. Ratings and attributes are simulated scouting estimates out of 99."
+            )
         return deepcopy(
             dict(
                 phase="prematch",
@@ -276,6 +318,9 @@ class League:
                 for s in sides
             ],
         )
+        if self.sc.roster == rosters.SEASON:
+            for team, record in zip(sides, self.games[fid]["starting"], strict=True):
+                record["names"] = {i: p["name"] for i, p in team["players"].items()}
         return match.advance(match.fixture(self.sc.seed, fid, *sides, managed=managed))
 
     def submit_matchweek(self, plan):
@@ -328,7 +373,9 @@ class League:
 
         for role in min(map(missing, SHAPES.values()), key=len):
             pid = f"{c}Y{len(pool)}"
-            pool[pid] = player(self.sc.seed, pid, role, CLUBS[c][1] - 16)
+            pool[pid] = player(self.sc.seed, pid, role, self.clubs[c][1] - 16)
+            if self.sc.roster == rosters.SEASON:
+                rosters.generated_profile(pool[pid])
             if c == self.club:
                 self.news.append(dict(callup=pid))
 
@@ -364,14 +411,14 @@ class League:
             pid = Random(f"{self.sc.seed}:injury").choice(regulars)
             pool[pid]["out"] = 4
             self.news.append(dict(injury=pid, weeks=4, training=True))
-        for c in CLUBS:
+        for c in self.clubs:
             self.cover(c)
         self.last_week = dict(
             week=self.week,
             games=list(self.games.values()),
             news=self.news,
             transfers=[s for s in self.signings if s["week"] == self.week],
-            table=standings(self.results),
+            table=standings(self.results, self.clubs),
         )
         self.games = {}
         self.week += 1

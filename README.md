@@ -1,7 +1,8 @@
 # Win the Prem
 
 Local Python simulator for the [club management benchmark](benchmark-spec.md).
-Real 2024/25 club names, simulated squads, scouting, fixtures and results.
+Choose the original simulated 2024/25 squads or real 2026/27 club rosters.
+Scouting grades, matches and results are simulated in both modes.
 Use Python 3.11+ from this checkout. No runtime dependencies.
 
 ```sh
@@ -22,6 +23,32 @@ the team plays short. Holding at an injury leaves that position vacant.
 
 The frozen scenarios are actual match states. Regenerate with
 `python3 -m prem.scenarios` after changing simulation parameters.
+
+## Current squads · 2026/27
+
+```sh
+python3 -m prem squad --club CHE
+python3 -m prem squad --club MUN
+python3 -m prem season --roster 2026-27 --manager human --club CHE --root runs/current-human
+python3 -m prem evaluate --roster 2026-27 --club MUN --manager strongest --root runs/current-study
+python3 -m prem view runs/current-study
+```
+
+Add `--roster 2026-27` to a season or evaluation, including Codex runs.
+For example, this uses your signed-in Codex allowance for a two-week check.
+
+```sh
+python3 -m prem evaluate --manager codex --roster 2026-27 --club CHE --preset smoke --root runs/current-chelsea
+```
+
+The [frozen GW16 dataset](prem/data/README.md) contains 580 players across
+20 clubs. Standard uses each club's entire included squad. Thin keeps 16
+for the managed club. `--depth` can cap that squad down to 15. All teams start
+fresh. Transfers and emergency youth players are generated. Attributes are
+estimates, including strength and most pace grades. These runs use new
+squads and player effects and should be compared only within this preset.
+The default `--roster simulated`, calibration suite and frozen match scenarios
+retain the original players and rules.
 
 ## Play or simulate a season
 

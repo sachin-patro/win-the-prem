@@ -114,7 +114,7 @@ def replay(folder, verify=True):
         result = read(folder / "result.json")
         require(
             result["complete"] == league.done
-            and result["table"] == standings(league.results)
+            and result["table"] == standings(league.results, league.clubs)
             and result["signings"] == league.signings,
             "Result mismatch",
         )
@@ -124,7 +124,7 @@ def replay(folder, verify=True):
 
 
 def summary(league, info, rows, usage, failure):
-    table = standings(league.results)
+    table = standings(league.results, league.clubs)
     row = next(r for r in table if r["club"] == league.club)
     pre = [d["observation"] for d in rows if d["observation"]["phase"] == "prematch"]
     fitness = [

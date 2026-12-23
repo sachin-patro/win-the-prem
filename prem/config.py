@@ -118,3 +118,6 @@ SQUAD = dict(
     improvement=5,
     press_minimum=93,
 )
+
+# 2026/27 scouting model. Legacy rosters have no attribute adjustments.
+ATTRIBUTES = dict(blend=0.55, duel=0.003, race=0.0035, stamina=0.006)

@@ -361,6 +361,7 @@
       min-height: 30px;
     }
     .pitch span {
+      min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
       background: #fff;
       color: #10362c;
       font-size: 12px;
@@ -425,6 +426,7 @@
         gap: 6px;
       }
       .pitch span {
+      min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
         font-size: 10px;
         padding: 4px;
       }
@@ -481,7 +483,7 @@
     </div>
     <div class="split" id="cards"></div>
     <footer>
-      Simulated squads and results · Stats follow the match clock. Season charts and tables show
+      Simulated ratings and results · Stats follow the match clock. Season charts and tables show
       full-time results.
     </footer>
   </main>
@@ -592,7 +594,7 @@
       } else {
         let s = runs[0].settings;
         title = esc(data.clubs[club]);
-        sub = esc(s.preset) + " · Seed " + s.seed + " · " + runs[0].weeks.length + " weeks";
+        sub = (s.roster === "2026-27" ? "2026/27 · " : "") + esc(s.preset) + " · Seed " + s.seed + " · " + runs[0].weeks.length + " weeks";
         info =
           data.pair && data.pair.delta != null
             ? sign(data.pair.delta) +
@@ -695,6 +697,8 @@
       );
     }
     function pitch(side, events, t) {
+      const name = id => side.names?.[id] || id;
+      const badge = id => '<span title="' + esc(name(id) + ' · ' + id) + '">' + esc(name(id).split(" ").at(-1)) + '</span>';
       let xi = side.xi,
         shape = side.plan;
       for (let e of events.filter((e) => e.team === t)) {
@@ -715,13 +719,13 @@
               "<div>" +
               xi
                 .filter((id) => side.roles[id] === n)
-                .map((id) => "<span>" + esc(id) + "</span>")
+                .map(badge)
                 .join("") +
               "</div>",
           )
           .join("") +
         "</div><small>Started · " +
-        esc(side.xi.join(" ")) +
+        esc(side.xi.map(id=>name(id)+" ("+id+")").join(" · ")) +
         "</small>"
       );
     }

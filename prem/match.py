@@ -4,12 +4,12 @@ import hashlib
 import struct
 from copy import deepcopy
 
+from .config import ATTRIBUTES, TACTICS
 from .config import BALL as B
 from .config import BUILD as A
 from .config import CHANCE as C
 from .config import FATIGUE as F
 from .config import INCIDENT as I
-from .config import TACTICS
 from .football import fields, ids, require, shape_ok, tactics, touchline
 
 STOPS = (45, 60, 75)
@@ -93,6 +93,12 @@ def public_player(p):
         rating=p["rating"],
         fit=round(p["fit"], 1),
         yellow=p["yellow"],
+        **{k: p[k] for k in ("generated", "peak_kmh") if k in p},
+        **(
+            {"name": p["name"], "attributes": p["attributes"].copy()}
+            if "attributes" in p
+            else {}
+        ),
     )
 
 
@@ -226,8 +232,13 @@ def emergency(m, t):
     us["last"] = last
 
 
-def skill(p):
-    return p["rating"] - (100 - p["fit"]) * F["skill_loss"]
+def skill(p, attribute=None):
+    rating = p["rating"]
+    if attribute and "attributes" in p:
+        rating += ATTRIBUTES["blend"] * (
+            p["attributes"].get(attribute, rating) - rating
+        )
+    return rating - (100 - p["fit"]) * F["skill_loss"]
 
 
 def drain(m, t):
@@ -245,15 +256,18 @@ def drain(m, t):
         p = s["players"][i]
         s["played"][i] += 1
         before = p["fit"]
-        p["fit"] = max(0, before - rate * (F["keeper"] if p["role"] == "G" else 1))
+        fatigue = rate * (F["keeper"] if p["role"] == "G" else 1)
+        if "attributes" in p:
+            fatigue *= 1 + (75 - p["attributes"]["stamina"]) * ATTRIBUTES["stamina"]
+        p["fit"] = max(0, before - fatigue)
         if before > F["warning"] >= p["fit"]:
             log(m, t, "fatigue", player=i)
         groups[p["role"]].append(p)
     return groups
 
 
-def mean(group):
-    return sum(map(skill, group)) / len(group) if group else 35
+def mean(group, attribute=None):
+    return sum(skill(p, attribute) for p in group) / len(group) if group else 35
 
 
 def pick(group, draw):
@@ -273,7 +287,7 @@ def possession(m, previous):
     def control(t):
         mids = groups[t]["M"]
         return (
-            mean(mids) * B["skill"]
+            mean(mids, "passing") * B["skill"]
             + len(mids) * B["midfield"]
             + press[t] * B["press"]
             + B["direct"] * (plans[t]["route"] == "direct")
@@ -305,7 +319,17 @@ def possession(m, previous):
     if d[2] > B["preferred"]:
         route = wing if route != "left" and route != "right" else "center"
     long = route == "direct"
-    edge = (mean(atk["M"]) - mean(defn["M"])) * A["skill"]
+    edge = (mean(atk["M"], "passing") - mean(defn["M"], "passing")) * A["skill"]
+    # Long balls contest strength, wide runs and breaks contest pace.
+    if atk["F"] and defn["D"] and "attributes" in atk["F"][0]:
+        if long:
+            edge += ATTRIBUTES["duel"] * (
+                mean(atk["F"], "strength") - mean(defn["D"], "strength")
+            )
+        if counter or route in ("left", "right"):
+            edge += ATTRIBUTES["race"] * (
+                mean(atk["F"], "pace") - mean(defn["D"], "pace")
+            )
     loss = (
         A["loss"]
         + high * A["press"]
@@ -328,7 +352,7 @@ def possession(m, previous):
             if lane == "left"
             else defenders[-1:]
         )
-        quality = mean(channel)
+        quality = mean(channel, "defending")
         pressure = (
             A["shade"] if shade == lane else -A["gap"] if shade != "balanced" else 0
         )
@@ -360,7 +384,11 @@ def possession(m, previous):
                 + counter * C["counter"]
                 + (route in ("left", "right")) * C["cutback"]
                 + long * C["long"]
-                + C["quality"] * (skill(finish) - (quality + mean(defn["G"])) / 2)
+                + C["quality"]
+                * (
+                    skill(finish, "finishing")
+                    - (quality + mean(defn["G"], "keeping")) / 2
+                )
             )
             xg = round(min(C["maximum"], max(C["minimum"], xg)), 3)
             outcome = (
