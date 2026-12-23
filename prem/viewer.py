@@ -2,10 +2,11 @@
 
 import base64
 import gzip
+from functools import cache
 from pathlib import Path
 
 from .config import CLUBS
-from .football import require
+from .football import player, require
 from .rosters import CURRENT
 from .runner import encode, lines, read
 from .scenarios import SIGNALS, friendly, load
@@ -17,7 +18,20 @@ def season(folder):
     require(result["complete"], "Replay viewer needs a completed run")
     weeks = list(lines(folder / "matches.jsonl"))
     club = info["settings"]["club"]
+
+    # Original simulated journals stored only IDs. Recreate the names using
+    # the same seeded generator once per player, without changing the logs.
+    @cache
+    def simulated_name(pid, role):
+        return player(info["settings"]["seed"], pid, role, 0)["name"]
+
     for week in weeks:
+        if info["settings"].get("roster", "simulated") == "simulated":
+            for game in week["games"]:
+                for side in game["starting"]:
+                    side["names"] = {
+                        i: simulated_name(i, role) for i, role in side["roles"].items()
+                    }
         week["decisions"] = []
         week["row"] = next(r for r in week["table"] if r["club"] == club)
         week["games"].sort(key=lambda g: (club not in (g["home"], g["away"]), g["id"]))
@@ -44,6 +58,7 @@ def scenarios(root):
             {k: s[k] for k in ("xi", "bench", "plan")} for s in initial["sides"]
         ]
         for side, team in zip(starting, initial["sides"], strict=True):
+            side["names"] = {i: p["name"] for i, p in team["players"].items()}
             side["roles"] = {i: p["role"] for i, p in team["players"].items()}
         runs = []
         for key in ("candidate", "baseline"):
@@ -89,7 +104,14 @@ def render(root, index=1, output=None):
         **data(root, index), clubs={c: v[0] for c, v in (CLUBS | CURRENT).items()}
     )
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
-    template = Path(__file__).with_name("replay.html").read_text()
+    web = Path(__file__).with_name("web")
+    template = (
+        (web / "replay.html")
+        .read_text()
+        .replace("__STYLE__", (web / "replay.css").read_text())
+        .replace("__STADIUM__", (web / "stadium.svg").read_text())
+        .replace("__SCRIPT__", (web / "replay.js").read_text())
+    )
     path = Path(output) if output else root / "replay.html"
     path.write_text(template.replace("__BUNDLE__", payload))
     return path.resolve()
