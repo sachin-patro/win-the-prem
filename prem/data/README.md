@@ -16,31 +16,48 @@ last name otherwise. Source roles are G, D, M and F. Selected wide attackers
 count as forwards in the simulation so every squad supports three forwards.
 The exact mapping is in [rosters.py](../rosters.py).
 
-## Interpretation
+## FC 27 ratings
 
-Grades range from 20 to 99. They are simulator estimates, with no claim to
-predict the real season. The club tiers are illustrative. Overall rating
-uses the tier, minutes played and FPL price relative to position. FPL prices
-in the file are in tenths of a million. The simulator does not treat them
-as transfer fees. A 450-minute prior dampens small samples.
+[fc27.csv](fc27.csv) contains only the numeric fields used for this local
+analysis and the reviewed FPL code to EA player ID mapping. Keep the FPL
+club and role when the older ratings snapshot lists a different team.
 
-| Grade | Inputs | Match effect |
-| --- | --- | --- |
-| Pace | [Published sprint peaks](https://www.premierleague.com/en/news/4737123/) for 22 matched players, otherwise a rough proxy from role and expected attacking output | Wide attacks and counters |
-| Strength | Role, recoveries and defensive actions as a physical contest proxy | Direct balls |
-| Stamina | Minutes, starts and playing time per start | Fatigue |
-| Passing | Role, overall and expected assists | Midfield control and buildup |
-| Defending | Role, tackles, blocks, clearances and interceptions | Shot prevention and chance quality |
-| Finishing | Role, goals and expected goals | Shot quality |
-| Keeping | Overall and adjusted save rate | Opposition shot quality |
+* 542 players use MikeDPad's [EA SPORTS FC 27 Player Ratings, version 4](https://www.kaggle.com/datasets/mikedpad/ea-sports-fc27-player-ratings/versions/4).
+  This is a September 12, 2026 snapshot of EA's public ratings for analysis
+  and education. The source describes it as unofficial and non-commercial.
+* Two more base items come from the October [FIFPlay dataset by samteoid, version 1](https://www.kaggle.com/datasets/samteoid/fc-27-players-dataset/versions/1).
+  Leon Goretzka and Omar Richards use explicit item IDs to avoid upgraded
+  cards. Kaggle lists Open Database and Database Contents licenses for
+  this source. Ratings originate with EA Sports.
+* Matching used date of birth with player name or club to find candidates,
+  followed by name review and explicit matches for transfers, alternate
+  spellings, twins and missing dates. The reviewed codes in the first two
+  columns are authoritative. No personal dates, photos or card art are stored.
+  The loader checks uniqueness and the required attributes for each role.
 
-Only the optional `peak_kmh` field is a sprint measurement. The strength
-grade is especially approximate. No strength testing data was available.
-Simulated signings and youth call-ups receive positional estimates and a
-`generated` flag. The benchmark starts a new 38-week season from this
-snapshot. Its schedule, injuries and results are independent of real fixtures.
+The 544 matches cover 313,680 of 314,185 minutes in this FPL snapshot
+(99.84%). They include 27 of 29 Chelsea players and 29 of 32 Manchester
+United players. The remaining 36 have no confident match in these sources.
+Their overall and each individual attribute are the medians for rated players
+in the same role with up to 90 minutes and an overall of 70 or lower. Public
+state marks those profiles as `estimated`, matched players as `FC27`, and
+fictional recruits or academy players as `generated`. The optional
+[peak sprint speed](https://www.premierleague.com/en/news/4737123/) in km/h
+is context only. Pace calculations use the FC rating.
 
-## Reproduction
+[Paired tests](../../results/attributes.md) demonstrate how these fields
+affect play. Each run records the roster and ratings digests. To reproduce
+the numerical columns, unzip the two sources above and run
+
+```sh
+python3 -m prem.fc27 players.csv fc27-players-2026-10-11.csv rebuilt.csv
+cmp rebuilt.csv prem/data/fc27.csv
+```
+
+The importer checks both upstream file digests. It uses the existing ID
+columns to select rows and never attempts a fuzzy match at runtime.
+
+## Reproducing the FPL roster
 
 The versioned input to the game is the CSV. The run manifest includes the
 snapshot ID, grading version and file digest. To reproduce the reduction

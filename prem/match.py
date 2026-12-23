@@ -93,7 +93,7 @@ def public_player(p):
         rating=p["rating"],
         fit=round(p["fit"], 1),
         yellow=p["yellow"],
-        **{k: p[k] for k in ("generated", "peak_kmh") if k in p},
+        **{k: p[k] for k in ("generated", "peak_kmh", "rating_source") if k in p},
         **(
             {"name": p["name"], "attributes": p["attributes"].copy()}
             if "attributes" in p
@@ -270,6 +270,55 @@ def mean(group, attribute=None):
     return sum(skill(p, attribute) for p in group) / len(group) if group else 35
 
 
+def matchup(atk, defn, route, counter, high):
+    """Return buildup and shot-rate adjustments for the attacking route."""
+    backs = defn["D"]
+    runners = atk["F"] or atk["M"]
+    long = route == "direct"
+    wide = route in ("left", "right")
+    build = 0
+    if long:
+        build += ATTRIBUTES["duel"] * (
+            mean(runners, "strength") - mean(backs, "strength")
+        )
+        build += ATTRIBUTES["distribution"] * (
+            mean(atk["G"], "kicking") - ATTRIBUTES["neutral"]
+        )
+    if wide or counter:
+        build += ATTRIBUTES["race"] * (mean(runners, "pace") - mean(backs, "pace"))
+        build += ATTRIBUTES["burst"] * (
+            mean(runners, "acceleration") - mean(backs, "acceleration")
+        )
+    if not long:
+        carriers = runners if wide else atk["M"]
+        resistance = mean(backs, "defending") if wide else mean(defn["M"], "defending")
+        build += (
+            ATTRIBUTES["dribble"]
+            * (mean(carriers, "dribbling") - resistance)
+            * (1 + int(high))
+        )
+    creation = ATTRIBUTES["movement"] * (
+        mean(runners, "positioning") - ATTRIBUTES["neutral"]
+    )
+    if not long:
+        creation += ATTRIBUTES["vision"] * (
+            mean(atk["M"], "vision") - ATTRIBUTES["neutral"]
+        )
+    return build, creation
+
+
+def shot_edge(finish, quality, keepers):
+    """How much does the striker outperform the marker and goalkeeper?"""
+    if "attributes" not in finish:
+        return skill(finish) - (quality + mean(keepers)) / 2
+    weight = ATTRIBUTES["composure"]
+    striker = (1 - weight) * skill(finish, "finishing") + weight * skill(
+        finish, "composure"
+    )
+    keeper = sum(w * mean(keepers, k) for k, w in ATTRIBUTES["keeper"].items())
+    return striker - (quality + keeper) / 2
+
+
 def pick(group, draw):
     return group[int(draw * len(group))]
 
@@ -320,16 +369,10 @@ def possession(m, previous):
         route = wing if route != "left" and route != "right" else "center"
     long = route == "direct"
     edge = (mean(atk["M"], "passing") - mean(defn["M"], "passing")) * A["skill"]
-    # Long balls contest strength, wide runs and breaks contest pace.
-    if atk["F"] and defn["D"] and "attributes" in atk["F"][0]:
-        if long:
-            edge += ATTRIBUTES["duel"] * (
-                mean(atk["F"], "strength") - mean(defn["D"], "strength")
-            )
-        if counter or route in ("left", "right"):
-            edge += ATTRIBUTES["race"] * (
-                mean(atk["F"], "pace") - mean(defn["D"], "pace")
-            )
+    creation = 0
+    if any("attributes" in p for p in atk["G"]):
+        build, creation = matchup(atk, defn, route, counter, high)
+        edge += build
     loss = (
         A["loss"]
         + high * A["press"]
@@ -358,6 +401,7 @@ def possession(m, previous):
         )
         shot = (
             A["shot"]
+            + creation
             + edge
             + counter * A["counter"]
             + high * A["high_line"]
@@ -384,11 +428,7 @@ def possession(m, previous):
                 + counter * C["counter"]
                 + (route in ("left", "right")) * C["cutback"]
                 + long * C["long"]
-                + C["quality"]
-                * (
-                    skill(finish, "finishing")
-                    - (quality + mean(defn["G"], "keeping")) / 2
-                )
+                + C["quality"] * shot_edge(finish, quality, defn["G"])
             )
             xg = round(min(C["maximum"], max(C["minimum"], xg)), 3)
             outcome = (

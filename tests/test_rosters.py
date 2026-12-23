@@ -32,7 +32,7 @@ class RosterTests(unittest.TestCase):
         )
         for squad in teams.values():
             for p in squad.values():
-                self.assertTrue(all(20 <= v <= 99 for v in p["attributes"].values()))
+                self.assertTrue(all(1 <= v <= 99 for v in p["attributes"].values()))
 
     def test_all_shapes_fit_thin(self):
         for club in CURRENT:

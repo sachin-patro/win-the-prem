@@ -2,7 +2,7 @@
 
 Local Python simulator for the [club management benchmark](benchmark-spec.md).
 Choose the original simulated 2024/25 squads or real 2026/27 club rosters.
-Scouting grades, matches and results are simulated in both modes.
+Both modes simulate a new schedule, transfers and match results.
 Use Python 3.11+ from this checkout. No runtime dependencies.
 
 ```sh
@@ -44,9 +44,14 @@ python3 -m prem evaluate --manager codex --roster 2026-27 --club CHE --preset sm
 The [frozen GW16 dataset](prem/data/README.md) contains 580 players across
 20 clubs. Standard uses each club's entire included squad. Thin keeps 16
 for the managed club. `--depth` can cap that squad down to 15. All teams start
-fresh. Transfers and emergency youth players are generated. Attributes are
-estimates, including strength and most pace grades. These runs use new
-squads and player effects and should be compared only within this preset.
+fresh. Transfers and emergency youth players are generated.
+
+**544 players use EA Sports FC 27 base ratings.** The remaining 36 use
+position-specific reserve medians, marked with an asterisk in the squad
+command. See the [data sources and matching rules](prem/data/README.md)
+and [paired match tests](results/attributes.md). Compare scores within
+the same roster version. The pre-FC 27 preview of this roster has a
+different manifest and cannot resume under the new ratings.
 The default `--roster simulated`, calibration suite and frozen match scenarios
 retain the original players and rules.
 

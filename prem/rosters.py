@@ -4,7 +4,9 @@ import csv
 import json
 from hashlib import sha256
 from pathlib import Path
+from statistics import median
 
+from . import fc27
 from .config import CLUBS
 from .football import require
 
@@ -105,120 +107,97 @@ def extract(raw, destination):
         writer.writerows(sorted(rows, key=lambda p: (p["club"], p["code"])))
 
 
-def grade(value):
-    return max(20, min(99, round(value)))
+def role(row):
+    return "F" if int(row["code"]) in WINGERS else row["position"]
 
 
-def profile(row):
-    """Illustrative scouting grades, shrunk toward role priors for small samples."""
-
-    def stat(key):
-        return float(row[key])
-
-    code = int(row["code"])
-    role = "F" if code in WINGERS else row["position"]
-    minutes = stat("minutes")
-    regular = min(1, minutes / 1200)
-    trust = minutes / (minutes + 450)
-    price = stat("now_cost") / 10
-    premium = price - {"G": 4.5, "D": 4.5, "M": 5.5, "F": 6}[row["position"]]
-    rating = grade(
-        CURRENT[row["club"]][1]
-        - 8
-        + regular * 9
-        + min(10, premium * (4 if role in "GD" else 2))
-    )
-
-    def per90(key):
-        return stat(key) * 90 / (minutes + 450)
-
-    defending = per90("tackles") + per90("clearances_blocks_interceptions")
-    attacks = per90("expected_goals") + per90("expected_assists")
-    # Pace outside the measured subset is a role and attacking-output proxy.
-    pace = grade({"G": 42, "D": 65, "M": 69, "F": 75}[role] + min(10, attacks * 15))
-    if code in SPEED:
-        pace = grade(85 + (SPEED[code] - 33) * 4)
-    attrs = dict(
-        pace=pace,
-        strength=grade(
-            {"G": 74, "D": 69, "M": 62, "F": 67}[role]
-            + per90("recoveries")
-            + min(8, defending * 0.9)
-        ),
-        stamina=grade(
-            66
-            + regular * 13
-            + trust * (min(90, minutes / max(1, stat("starts"))) - 75) * 0.14
-        ),
-        passing=grade(
-            0.55 * rating
-            + {"G": 16, "D": 23, "M": 30, "F": 24}[role]
-            + min(16, per90("expected_assists") * 40)
-        ),
-        defending=grade(
-            {"G": 25, "D": 63, "M": 48, "F": 28}[role] + min(23, defending * 2.4)
-        ),
-        finishing=grade(
-            {"G": 20, "D": 38, "M": 55, "F": 65}[role]
-            + min(30, 23 * (per90("goals_scored") + per90("expected_goals")))
-        ),
-    )
-    if role == "G":
-        attrs["keeping"] = grade(
-            rating
-            + 32
-            * (
-                (stat("saves") + 28) / (stat("saves") + stat("goals_conceded") + 40)
-                - 0.70
-            )
+def reserve_grades(rows, ratings):
+    """Position medians from rated reserves, exclusively for missing identities."""
+    result = {}
+    for r in "GDMF":
+        sample = [
+            ratings[p["code"]]
+            for p in rows
+            if role(p) == r
+            and int(p["minutes"]) <= 90
+            and p["code"] in ratings
+            and ratings[p["code"]][1] <= 70
+        ]
+        require(bool(sample), "Missing reserve sample")
+        result[r] = (
+            round(median(ovr for _, ovr, _ in sample)),
+            {
+                k: round(median(attrs[k] for _, _, attrs in sample))
+                for k in sample[0][2]
+            },
         )
+    return result
+
+
+def profile(row, ratings, reserves):
+    code = row["code"]
+    r = role(row)
+    if code in ratings:
+        _, rating, attrs = ratings[code]
+        source = "FC27"
+    else:
+        rating, attrs = reserves[r]
+        source = "estimated"
+    expected = fc27.KEEPERS if r == "G" else fc27.OUTFIELD
+    require(
+        set(attrs) == {"stamina", *expected},
+        "Incomplete or incompatible ratings for " + code,
+    )
     return dict(
         id=f"P{code}",
         name=row["name"],
-        role=role,
+        role=r,
         rating=rating,
         fit=100,
         out=0,
         form=0,
-        attributes=attrs,
-        **({"peak_kmh": SPEED[code]} if code in SPEED else {}),
+        attributes=attrs.copy(),
+        rating_source=source,
+        **({"peak_kmh": SPEED[int(code)]} if int(code) in SPEED else {}),
     )
 
 
 def generated_profile(player):
-    """Role priors for fictional transfer and academy players in real squads."""
-    role = player["role"]
-    base = player["rating"]
+    """Fictional outfield recruits and academy players do not have EA identities."""
     offsets = {
-        "D": (-6, 2, -9, 0, -32),
-        "M": (-3, -8, 0, -13, -17),
-        "F": (3, -6, -9, -42, 0),
+        "D": (-6, 2, -9, 0, -32, -13, -7, -13, -6, -18),
+        "M": (-3, -8, 0, -13, -17, 0, -3, 0, -3, -8),
+        "F": (3, -6, -9, -42, 0, -2, 3, -9, -3, 0),
     }
     player["attributes"] = {
-        k: grade(base + n)
-        for k, n in zip(
-            ("pace", "strength", "passing", "defending", "finishing"),
-            offsets[role],
-            strict=True,
-        )
+        k: max(1, min(99, player["rating"] + n))
+        for k, n in zip(fc27.OUTFIELD, offsets[player["role"]], strict=True)
     }
     player["attributes"]["stamina"] = 75
     player["generated"] = True
+    player["rating_source"] = "generated"
 
 
 def roster_id():
     return dict(
         snapshot="2026-27-gw16",
-        grades=1,
+        grades=2,
+        ratings="FC27",
+        ratings_sha256=sha256(fc27.RATINGS.read_bytes()).hexdigest(),
         sha256=sha256(SOURCE.read_bytes()).hexdigest(),
     )
 
 
 def squads(managed, depth):
     teams = {c: [] for c in CURRENT}
-    with SOURCE.open(encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            teams[row["club"]].append(profile(row))
+    rows = list(fc27.read_csv(SOURCE))
+    ratings = fc27.load()
+    require(
+        ratings.keys() <= {p["code"] for p in rows}, "Rating without a roster entry"
+    )
+    reserves = reserve_grades(rows, ratings)
+    for row in rows:
+        teams[row["club"]].append(profile(row, ratings, reserves))
     pools = {}
     for c, players in teams.items():
         players.sort(key=lambda p: -p["rating"])

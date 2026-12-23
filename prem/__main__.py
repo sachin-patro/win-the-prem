@@ -167,26 +167,20 @@ def squad_list(args):
     from .league import League
 
     players = League(Scenario(club=args.club, roster="2026-27")).observe()["squad"]
-    print("2026/27 · GW16 · simulated grades /99")
-    print("ID       Role OVR PAC STR STA PAS DEF FIN GK  Player")
-    for p in players:
-        attrs = p["attributes"]
-        print(
-            f"{p['id']:<9}{p['role']:>3} {p['rating']:>3}",
-            " ".join(
-                f"{attrs.get(k, '-'):>3}"
-                for k in (
-                    "pace",
-                    "strength",
-                    "stamina",
-                    "passing",
-                    "defending",
-                    "finishing",
-                    "keeping",
-                )
-            ),
-            p["name"],
-        )
+    from .fc27 import KEEPERS, OUTFIELD
+
+    print("2026/27 · GW16 · FC 27 base ratings /99 · * estimated")
+    for keepers, fields in ((False, OUTFIELD), (True, KEEPERS)):
+        keys = ["stamina", *fields]
+        print("ID       Role OVR", " ".join(k[:3].upper() for k in keys), "Player")
+        for p in players:
+            if (p["role"] == "G") != keepers:
+                continue
+            print(
+                f"{p['id']:<9}{p['role']:>3} {p['rating']:>3}",
+                " ".join(f"{p['attributes'][k]:>3}" for k in keys),
+                p["name"] + (" *" if p["rating_source"] == "estimated" else ""),
+            )
 
 
 def main():

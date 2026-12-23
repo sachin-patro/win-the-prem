@@ -261,7 +261,7 @@ class League:
         summary.update(self.preview(self.club))
         if self.sc.roster == rosters.SEASON:
             summary["roster"] = (
-                "2026/27 GW16. Ratings and attributes are simulated scouting estimates out of 99."
+                "2026/27 GW16. FC 27 base ratings out of 99. Estimated reserves and generated players are labeled."
             )
         return deepcopy(
             dict(
