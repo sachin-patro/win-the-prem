@@ -11,7 +11,7 @@ from prem.league import Scenario
 from prem.runner import encode, read, run
 
 
-def serve(settings, root):
+def create_server(settings, root, address):
     views, replies = Queue(), Queue()
 
     def exchange(view):
@@ -35,6 +35,13 @@ def serve(settings, root):
             raise
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 15
+
+        def log_request(self, code, size="-"):
+            # Health probes and normal turns need no per-request logs.
+            if code >= 400:
+                super().log_request(code, size)
+
         def respond(self):
             if self.server.view is None:
                 return self.send_error(500)
@@ -75,11 +82,14 @@ def serve(settings, root):
             self.respond()
 
     # A single HTTP worker serializes submissions, including stale retries.
+    server = HTTPServer(address, Handler)
     Thread(target=simulate, daemon=True).start()
-    with HTTPServer(("0.0.0.0", 8765), Handler) as server:
-        server.view = views.get()
-        server.serve_forever()
+    server.view = views.get()
+    return server
 
 
 if __name__ == "__main__":
-    serve(read(Path("settings.json")), Path("/episode"))
+    with create_server(
+        read(Path("settings.json")), Path("/episode"), ("0.0.0.0", 8765)
+    ) as server:
+        server.serve_forever()

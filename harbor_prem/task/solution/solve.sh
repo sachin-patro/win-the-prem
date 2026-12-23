@@ -16,8 +16,15 @@ while not turn["done"]:
                 xi.extend([p["id"] for p in pool if p["role"] == role][:count])
             if len(xi) == 11:
                 break
-        bench = [p["id"] for p in pool if p["id"] not in xi][:9]
-        action = dict(week=obs["week"], formation=shape, xi=xi, bench=bench,
+        # Match the local strongest-XI policy's reserve coverage and ordering.
+        reserves = [p for p in pool if p["id"] not in xi]
+        bench = []
+        for role in "GDMF":
+            first = next((p["id"] for p in reserves if p["role"] == role), None)
+            if first:
+                bench.append(first)
+        bench.extend(p["id"] for p in reserves if p["id"] not in bench)
+        action = dict(week=obs["week"], formation=shape, xi=xi, bench=bench[:9], sign=None,
                       press="balanced", route="central", cover="balanced", outlet=False)
     else:
         action = dict(stop=obs["stop"], hold=True)

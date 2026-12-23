@@ -1,0 +1,98 @@
+# Run Win the Prem with Harbor
+
+Harbor runs a season in Docker and grades it in a separate container. The
+regular `python3 -m prem` commands work independently. These instructions
+use Python 3.11+, uv (`uvx`), and a running Docker daemon with Compose v2.
+Run the commands at the repository root. The launcher uses Harbor 0.31.0
+without modifying your global install. The first run downloads dependencies
+and a Python image.
+
+## Start with a free check
+
+```sh
+python3 -m harbor_prem
+```
+
+This runs a two-match Chelsea smoke test with Harbor's oracle. Here the oracle
+is a reference script that picks a strong available lineup and holds its
+plan. It has no knowledge of future results. The default roster is 2026/27
+and the default seed is 1. Smoke tests only measure completion.
+
+For a complete scored season, run
+
+```sh
+python3 -m harbor_prem --club MUN --preset standard --agent oracle
+```
+
+The same command supports `--preset thin`, `--preset congested`, the original
+`--roster simulated` and `--seed N`. Use `--agent offline` to exercise the
+host agent loop with the deterministic adaptive policy, or `--agent nop`
+to check that doing nothing receives no credit.
+
+## Run a standalone task through Harbor
+
+Build a self-contained task with a frozen copy of the engine, roster and
+scenario. The build step prints the task directory and needs only Python.
+The example uses the pinned CLI. With the same Harbor version installed,
+you can use `harbor` directly in place of `uvx --from harbor==0.31.0 harbor`.
+
+```sh
+task=$(python3 -m harbor_prem --build-only --club CHE --preset standard)
+uvx --from harbor==0.31.0 harbor lint "$task"
+uvx --from harbor==0.31.0 harbor run -p "$task" --env docker -a oracle --jobs-dir runs/harbor/jobs
+```
+
+The generated directory is portable to another Docker host. Give Harbor
+the **generated directory**, since the source template lacks the frozen
+engine and settings. The agent workspace contains `play.py` and the task
+instructions describe the JSON observation and submission protocol. A custom
+Harbor agent can call the same commands via `environment.exec`. The workspace
+and simulation communicate over a private Compose network. An agent that
+needs an external model should call it from the host. The supplied host
+agents require this checkout on the Python import path, which the launcher
+sets automatically.
+
+## Use a ChatGPT subscription
+
+Install Codex CLI and sign in on the host using `codex login`. Check that
+`codex login status` reports ChatGPT. The next command uses subscription
+allowance for two matches.
+
+```sh
+python3 -m harbor_prem --agent codex --club CHE --preset smoke
+```
+
+Use `--model MODEL_ID` to choose a model available to your Codex account.
+Omit the flag to keep the Codex default. Use `--preset standard` for all 38
+matches, which can require 152–228 decisions plus up to one correction per
+decision. Harbor starts a fresh trial each time. Use the regular local runner
+if you need to resume a partially completed season.
+
+This option selects the project's custom Harbor agent. It calls the existing
+subscription-only Codex adapter on the host with the public observation,
+previous note and any validation error. The CLI runs without shell tools.
+The launcher strips API key overrides, and the adapter rejects API-key login.
+No Codex profile is mounted in Docker. Harbor's built-in `-a codex` uses a
+different setup.
+
+## Results and verification
+
+The launcher prints the replay path after verification. Open the file in
+a browser. Each trial has its own folder under `runs/harbor/`.
+
+- `artifacts/episode/` holds the simulation's original attempts and journals.
+- `verifier/study/` holds the rebuilt candidate, adaptive comparison, reports
+  and standalone `replay.html`.
+- `verifier/reward.json` contains `completed` (0 or 1). Only a completed
+  38-match season also earns `points_above_adaptive`, the signed difference
+  in league points. A value of −5 means the manager finished five points
+  behind the adaptive manager.
+
+The verifier runs with Docker networking disabled. It uses its own copy of
+the scenario and engine, applies the recorded attempts including invalid
+submissions, and compares the manifest, decisions, match events and final
+result byte for byte. It then plays the adaptive baseline on the same seed.
+Missing evidence or a mismatch gets no credit. Agent-reported usage is
+diagnostic only. Infrastructure failures are separate from football scores.
+Keep raw artifacts private during an evaluation because they include the
+seed and full game state.

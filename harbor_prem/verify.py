@@ -16,10 +16,10 @@ def verify(settings, source, output):
 
     def exchange(view):
         packet = next(attempts, None)
-        require(
-            packet and packet.get("turn") == view["turn"],
-            "Missing or reordered attempt",
-        )
+        # Invalid is caught by the runner for legal football corrections.
+        # Missing evidence must abort replay instead of triggering a fallback.
+        if not isinstance(packet, dict) or packet.get("turn") != view["turn"]:
+            raise ValueError("Missing or reordered attempt")
         return packet
 
     controller = Manager(settings["label"], exchange)
