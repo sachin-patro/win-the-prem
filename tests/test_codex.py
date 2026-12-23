@@ -67,3 +67,16 @@ class CodexTests(unittest.TestCase):
             with self.assertRaises(ProviderFailure):
                 Codex()({}, None)
             self.assertEqual(cli.call_count, 1)
+
+    def test_schema_is_phase_specific(self):
+        from prem.league import League
+
+        league = League(Scenario(budget=12))
+        obs = league.observe()
+        props = schema(obs)["properties"]["action"]["properties"]
+        self.assertEqual(props["sign"]["anyOf"][0]["enum"], [obs["market"][0]["id"]])
+        live = league.submit_matchweek(scripted(obs))
+        hold, change = schema(live)["properties"]["action"]["anyOf"]
+        self.assertEqual(set(hold["required"]), {"stop", "hold"})
+        self.assertNotIn("hold", change["properties"])
+        self.assertEqual(change["properties"]["stop"]["enum"], [live["stop"]])

@@ -54,19 +54,18 @@ def schema(obs):
     }
     fields["formation"] = dict(type="string", enum=list(SHAPES))
     if obs["phase"] == "prematch":
-        fields.update(
-            week=dict(type="integer", enum=[obs["week"]]),
-            xi=ids,
-            bench=ids,
-            sign=optional(string),
-        )
+        targets = [p["id"] for p in obs["market"] if p["fee"] <= obs["budget"]]
+        fields.update(week=dict(type="integer", enum=[obs["week"]]), xi=ids, bench=ids)
+        if targets:
+            fields["sign"] = optional(dict(type="string", enum=targets))
+        action = obj(fields)
     else:
-        fields.update(
-            hold=dict(type="boolean", enum=[True]), subs=dict(type="array", items=ids)
-        )
-        fields = {key: optional(rule) for key, rule in fields.items()}
-        fields["stop"] = dict(type="string", enum=[obs["stop"]])
-    return obj(dict(action=obj(fields), note=string))
+        stop = dict(type="string", enum=[obs["stop"]])
+        hold = obj(dict(stop=stop, hold=dict(type="boolean", enum=[True])))
+        changes = {key: optional(rule) for key, rule in fields.items()}
+        changes.update(stop=stop, subs=optional(dict(type="array", items=ids)))
+        action = dict(anyOf=[hold, obj(changes)])
+    return obj(dict(action=action, note=string))
 
 
 class Codex(Model):
@@ -78,7 +77,7 @@ class Codex(Model):
             " Use null for all omitted fields. Copy the exact stop ID on a hold too."
         )
         self.metadata.update(
-            endpoint="codex exec", auth="chatgpt", reasoning="low", protocol=1
+            endpoint="codex exec", auth="chatgpt", reasoning="low", protocol=2
         )
 
     def complete(self, body):
