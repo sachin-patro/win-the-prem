@@ -1,11 +1,12 @@
 """Frozen, playable states taken from simulated fixtures."""
 
 import json
-from pathlib import Path
 from copy import deepcopy
+from pathlib import Path
+
 from .config import COACHES
-from .football import opening, squad, hold, touchline
-from .match import fixture, side, advance, observe, score, stats
+from .football import hold, opening, squad, touchline
+from .match import advance, fixture, observe, score, side, stats
 
 SNAPSHOTS = Path(__file__).with_name("snapshots")
 SIGNALS = {"protect": "entries_against", "press": "own_third_losses", "chase": "shots"}

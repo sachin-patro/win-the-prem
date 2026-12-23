@@ -1,0 +1,368 @@
+"""League calendar, scenario manifest and the three football tools."""
+
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field
+from random import Random
+
+from . import VERSION, config, match
+from .config import CLUBS, COACHES, FATIGUE, SHAPES, SQUAD, TACTICS
+from .football import check_selection, fields, opening, player, require, squad
+
+PRESETS = ("standard", "thin", "congested", "smoke")
+CONTROLS = ("scripted", "prematch", "live", "full")
+SHORT = tuple(range(31, 37))
+DEVELOPMENT = tuple(range(1, 11))
+HELD_OUT = tuple(range(1001, 1011))
+PANEL = ("ARS", "FUL", "IPS")
+
+
+@dataclass(frozen=True)
+class Scenario:
+    seed: int = 1
+    club: str = "FUL"
+    preset: str = "standard"
+    control: str = "full"
+    budget: int = SQUAD["budget"]
+    depth: int | None = None
+    injury: bool = False
+    noisy: bool = False
+    coaches: dict = field(
+        default_factory=lambda: {c: list(COACHES)[i % 4] for i, c in enumerate(CLUBS)}
+    )
+
+    def __post_init__(self):
+        if self.depth is None:
+            object.__setattr__(
+                self, "depth", 16 if self.preset == "thin" else SQUAD["depth"]
+            )
+        require(
+            self.preset in PRESETS and self.control in CONTROLS,
+            "Unknown preset/control",
+        )
+        require(type(self.club) is str and self.club in CLUBS, "Unknown club")
+        require(
+            type(self.seed) is int and type(self.budget) is int and self.budget >= 0,
+            "Invalid seed or budget",
+        )
+        require(
+            type(self.depth) is int and 15 <= self.depth <= 30, "Depth must be 15–30"
+        )
+        require(
+            type(self.noisy) is bool and type(self.injury) is bool,
+            "Expected boolean levers",
+        )
+        require(
+            type(self.coaches) is dict
+            and self.coaches.keys() == CLUBS.keys()
+            and all(type(v) is str and v in COACHES for v in self.coaches.values()),
+            "Invalid opponent pool",
+        )
+
+    @property
+    def weeks(self):
+        return 2 if self.preset == "smoke" else 38
+
+    @property
+    def short(self):
+        return SHORT if self.preset == "congested" else ()
+
+    def manifest(self):
+        return dict(
+            version=1,
+            engine=VERSION,
+            config=config.VERSION,
+            calendar=1,
+            policy=1,
+            schema=1,
+            settings=asdict(self),
+            weeks=self.weeks,
+            short_rest_before=list(self.short),
+            coaches={
+                name: dict(zip(("formation", *TACTICS), values))
+                for name, values in COACHES.items()
+            },
+        )
+
+
+def schedule(seed):
+    order = list(CLUBS)
+    Random(f"{seed}:calendar").shuffle(order)
+    rounds = []
+    for w in range(19):
+        games = []
+        for j in range(10):
+            a, b = order[j], order[-1 - j]
+            games.append((a, b) if (w if j == 0 else j) % 2 else (b, a))
+        rounds.append(games)
+        order = [order[0], order[-1], *order[1:-1]]
+    return rounds + [[(a, b) for b, a in games] for games in rounds]
+
+
+def standings(results):
+    rows = {c: dict(club=c, p=0, w=0, d=0, l=0, gf=0, ga=0, gd=0, pts=0) for c in CLUBS}
+    for home, away, x, y in results:
+        for c, a, b in ((home, x, y), (away, y, x)):
+            r = rows[c]
+            r["p"] += 1
+            r["gf"] += a
+            r["ga"] += b
+            r["gd"] += a - b
+            r["pts"] += 3 if a > b else int(a == b)
+            r["w" if a > b else "l" if a < b else "d"] += 1
+
+    def key(r):
+        return -r["pts"], -r["gd"], -r["gf"]
+
+    table = sorted(rows.values(), key=lambda r: (key(r), r["club"]))
+    for n, r in enumerate(table):
+        r["rank"] = table[n - 1]["rank"] if n and key(r) == key(table[n - 1]) else n + 1
+    return table
+
+
+class League:
+    def __init__(self, scenario=None):
+        scenario = scenario or Scenario()
+        self.sc = deepcopy(scenario)
+        self.calendar = schedule(scenario.seed)
+        self.club = scenario.club
+        self.squads = {
+            c: squad(
+                scenario.seed, c, scenario.depth if c == self.club else SQUAD["depth"]
+            )
+            for c in CLUBS
+        }
+        self.budgets = {
+            c: scenario.budget if c == self.club else SQUAD["budget"] for c in CLUBS
+        }
+        self.week = 1
+        self.current = None
+        self.results = []
+        self.signings = []
+        self.news = []
+        self.last_week = None
+        self.full_time = None
+        self.minutes = {i: 0 for i in self.squads[self.club]}
+        self.starts = {i: 0 for i in self.minutes}
+        self.games = {}
+
+    @property
+    def done(self):
+        return self.week > self.sc.weeks
+
+    def pairing(self, c):
+        return next(g for g in self.calendar[self.week - 1] if c in g)
+
+    def market(self, c):
+        if self.week not in (1, 20) or (
+            c == self.club and self.sc.control in ("prematch", "live")
+        ):
+            return {}
+        offers = {}
+        rng = Random(f"{self.sc.seed}:market:{c}:{self.week}")
+        roles = list("DMMFFD")
+        rng.shuffle(roles)
+        for k, fee in enumerate(SQUAD["fees"]):
+            pid = f"{c}T{self.week}-{k}"
+            grade = CLUBS[c][1] + k + SQUAD["improvement"] - 3 + rng.randint(-3, 3)
+            p = player(self.sc.seed, pid, roles[k], grade)
+            error = (
+                Random(f"{self.sc.seed}:noise:{pid}").randint(
+                    -SQUAD["noise"], SQUAD["noise"]
+                )
+                if c == self.club and self.sc.noisy
+                else 0
+            )
+            offers[pid] = (
+                p,
+                dict(
+                    id=pid, name=p["name"], role=p["role"], grade=grade + error, fee=fee
+                ),
+            )
+        return offers
+
+    def preview(self, c):
+        return dict(
+            week=self.week,
+            squad=list(self.squads[c].values()),
+            budget=self.budgets[c],
+            market=[o for _, o in self.market(c).values()],
+        )
+
+    def observe(self):
+        if self.current:
+            return deepcopy(match.observe(self.current))
+        table = standings(self.results)
+        summary = dict(
+            club=self.club,
+            week=self.week,
+            table=table,
+            budget=self.budgets[self.club],
+            recent=[r[:] for r in self.results if self.club in r[:2]][-5:],
+            news=deepcopy(self.news),
+            last_match=deepcopy(self.full_time),
+        )
+        if self.done:
+            return dict(
+                phase="complete",
+                **summary,
+                spend=self.sc.budget - self.budgets[self.club],
+                squad=deepcopy(list(self.squads[self.club].values())),
+            )
+        h, a = self.pairing(self.club)
+        rival = a if self.club == h else h
+        style = self.sc.coaches[rival]
+        rng = Random(f"{self.sc.seed}:report:{self.week}")
+        if self.sc.noisy and rng.random() < 0.45:
+            style = rng.choice(list(COACHES))
+        scout = dict(
+            style=style,
+            formation=COACHES[style][0],
+            press=COACHES[style][1],
+            route=COACHES[style][2],
+        )
+        summary.update(self.preview(self.club))
+        return deepcopy(
+            dict(
+                phase="prematch",
+                opponent=rival,
+                home=h == self.club,
+                scout=scout,
+                short_rest=self.week + 1 in self.sc.short,
+                **summary,
+            )
+        )
+
+    def validate_plan(self, c, plan):
+        fields(plan, ["week", "xi", "bench", "formation", *TACTICS], ["sign"])
+        require(type(plan["week"]) is int and plan["week"] == self.week, "Wrong week")
+        pool = {i: p for i, p in self.squads[c].items() if not p["out"]}
+        target = plan.get("sign")
+        if target is not None:
+            offers = self.market(c)
+            require(
+                type(target) is str and target in offers,
+                "Target unavailable or window closed",
+            )
+            p, offer = offers[target]
+            require(offer["fee"] <= self.budgets[c], "Over budget")
+            pool[target] = p
+        check_selection(plan, pool)
+
+    def prepare(self, c, plan=None):
+        if plan is None:
+            plan = opening(self.preview(c), coach=COACHES[self.sc.coaches[c]])
+        if plan.get("sign"):
+            p, offer = self.market(c)[plan["sign"]]
+            self.squads[c][p["id"]] = p
+            self.budgets[c] -= offer["fee"]
+            self.signings.append(dict(week=self.week, club=c, **offer))
+        return match.side(c, self.squads[c], plan)
+
+    def kickoff(self, h, a, plan=None):
+        managed = (h, a).index(self.club) if self.club in (h, a) else None
+        sides = [self.prepare(c, plan if c == self.club else None) for c in (h, a)]
+        fid = f"{self.week:02}-{h}-{a}"
+        self.games[fid] = dict(
+            id=fid,
+            home=h,
+            away=a,
+            starting=[
+                dict(xi=s["xi"][:], bench=s["bench"][:], plan=s["plan"].copy())
+                for s in sides
+            ],
+        )
+        return match.advance(match.fixture(self.sc.seed, fid, *sides, managed=managed))
+
+    def submit_matchweek(self, plan):
+        require(not self.done and self.current is None, "Not a matchweek decision")
+        self.validate_plan(self.club, plan)
+        self.current = self.kickoff(*self.pairing(self.club), plan)
+        return self.observe()
+
+    def submit_touchline_action(self, action):
+        require(self.current is not None, "Not a live decision")
+        match.advance(self.current, action)
+        if self.current["minute"] == 90:
+            self.finish_week()
+        return self.observe()
+
+    def update(self, s, goals, conceded, starters):
+        c = s["club"]
+        recovery = FATIGUE["short" if self.week + 1 in self.sc.short else "recovery"]
+        for i, p in self.squads[c].items():
+            if p["out"]:
+                p["out"] -= 1
+            if s["played"].get(i):
+                end = s["players"][i]
+                p.update(
+                    out=end["out"],
+                    fit=end["fit"],
+                    form=round(0.6 * p["form"] + 0.4 * (goals - conceded), 2),
+                )
+                if c == self.club:
+                    self.minutes[i] = self.minutes.get(i, 0) + s["played"][i]
+                    self.starts[i] = self.starts.get(i, 0) + int(i in starters)
+                    if p["out"]:
+                        self.news.append(dict(injury=i, weeks=p["out"]))
+            p["fit"] = round(min(100, p["fit"] + recovery), 2)
+
+    def cover(self, c):
+        pool = self.squads[c]
+        # Youth call-ups are only available if no permitted shape fits.
+        counts = {
+            r: sum(not p["out"] and p["role"] == r for p in pool.values())
+            for r in "GDMF"
+        }
+
+        def missing(shape):
+            return [r for r, n in zip("GDMF", shape) for _ in range(n - counts[r])]
+
+        for role in min(map(missing, SHAPES.values()), key=len):
+            pid = f"{c}Y{len(pool)}"
+            pool[pid] = player(self.sc.seed, pid, role, CLUBS[c][1] - 16)
+            if c == self.club:
+                self.news.append(dict(callup=pid))
+
+    def finish_week(self):
+        end = match.observe(self.current)
+        self.full_time = {
+            k: end[k] for k in ("fixture", "team", "score", "timeline", "recent")
+        }
+        self.news = []
+        for h, a in self.calendar[self.week - 1]:
+            m = self.current if self.club in (h, a) else self.kickoff(h, a)
+            goals = match.score(m)
+            self.results.append([h, a, *goals])
+            record = self.games[m["id"]]
+            record.update(
+                score=goals,
+                events=m["events"],
+                stats=[match.stats(m["events"], t) for t in (0, 1)],
+            )
+            for t, s in enumerate(m["sides"]):
+                self.update(s, goals[t], goals[1 - t], record["starting"][t]["xi"])
+        self.current = None
+        if self.week == 19 and self.sc.injury:
+            pool = self.squads[self.club]
+            regulars = sorted(
+                (
+                    i
+                    for i in self.starts
+                    if not pool[i]["out"] and pool[i]["role"] != "G"
+                ),
+                key=lambda i: -self.starts[i],
+            )[:5]
+            pid = Random(f"{self.sc.seed}:injury").choice(regulars)
+            pool[pid]["out"] = 4
+            self.news.append(dict(injury=pid, weeks=4, training=True))
+        for c in CLUBS:
+            self.cover(c)
+        self.last_week = dict(
+            week=self.week,
+            games=list(self.games.values()),
+            news=self.news,
+            transfers=[s for s in self.signings if s["week"] == self.week],
+            table=standings(self.results),
+        )
+        self.games = {}
+        self.week += 1

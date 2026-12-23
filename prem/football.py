@@ -1,7 +1,8 @@
 """Shared football rules and the public-state-only control policy."""
 
 from random import Random
-from .config import CLUBS, SHAPES, ROLES, TACTICS, SQUAD, COACHES
+
+from .config import CLUBS, COACHES, ROLES, SHAPES, SQUAD, TACTICS
 
 
 class Invalid(ValueError):

@@ -2,9 +2,12 @@
 
 import argparse
 import json
-from .football import Invalid, touchline, hold
+
+from .football import Invalid, hold, touchline
+from .league import CONTROLS, PRESETS, Scenario
 from .match import advance, observe, score
-from .scenarios import friendly, load, SIGNALS
+from .runner import replay, run, scripted
+from .scenarios import SIGNALS, friendly, load
 
 
 def human(obs, default):
@@ -54,6 +57,71 @@ def play(args):
     print("FT FUL %d – %d BRE" % tuple(score(m)))
 
 
+def human_manager(obs, error):
+    if error:
+        print("Rejected", error)
+    return human(obs, scripted(obs))
+
+
+def scenario_args(cmd):
+    cmd.add_argument("--club", default="FUL")
+    cmd.add_argument("--seed", type=int, default=1)
+    cmd.add_argument("--preset", choices=PRESETS, default="standard")
+    cmd.add_argument("--control", choices=CONTROLS, default="full")
+    cmd.add_argument("--depth", type=int)
+    cmd.add_argument("--budget", type=int, default=45)
+    cmd.add_argument("--noisy", action="store_true")
+    cmd.add_argument("--injury", action="store_true")
+    cmd.add_argument("--root", default="runs")
+    cmd.add_argument("--resume", action="store_true")
+
+
+def scenario(args):
+    return Scenario(
+        **{
+            k: getattr(args, k)
+            for k in (
+                "club",
+                "seed",
+                "preset",
+                "control",
+                "depth",
+                "budget",
+                "noisy",
+                "injury",
+            )
+        }
+    )
+
+
+def season(args):
+    result = run(
+        scenario(args),
+        args.manager,
+        human_manager if args.manager == "human" else None,
+        args.root,
+        args.resume,
+    )
+    print(
+        json.dumps(
+            {k: v for k, v in result.items() if k not in ("signings", "table")},
+            indent=2,
+        )
+    )
+    print("Saved", args.root + "/" + result["run"])
+
+
+def verify(args):
+    league = replay(args.path)
+    print(
+        "Verified",
+        len(league.results),
+        "fixtures and",
+        len(league.signings),
+        "transfers",
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description="Win the Prem • simulated data")
     commands = parser.add_subparsers(required=True)
@@ -62,6 +130,15 @@ def main():
     game.add_argument("--seed", type=int, default=1)
     game.add_argument("--auto", action="store_true")
     game.set_defaults(run=play)
+    league = commands.add_parser("season")
+    scenario_args(league)
+    league.add_argument(
+        "--manager", choices=["human", "adaptive", "strongest"], default="adaptive"
+    )
+    league.set_defaults(run=season)
+    check = commands.add_parser("replay")
+    check.add_argument("path")
+    check.set_defaults(run=verify)
     args = parser.parse_args()
     args.run(args)
 

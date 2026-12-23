@@ -2,15 +2,14 @@
 
 import hashlib
 import struct
-from .config import (
-    BALL as B,
-    BUILD as A,
-    CHANCE as C,
-    INCIDENT as I,
-    FATIGUE as F,
-    TACTICS,
-)
-from .football import require, fields, ids, shape_ok, tactics, touchline
+
+from .config import BALL as B
+from .config import BUILD as A
+from .config import CHANCE as C
+from .config import FATIGUE as F
+from .config import INCIDENT as I
+from .config import TACTICS
+from .football import fields, ids, require, shape_ok, tactics, touchline
 
 STOPS = (45, 60, 75)
 REVERSE = {"left": "right", "center": "center", "right": "left", "direct": "center"}

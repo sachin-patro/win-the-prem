@@ -1,8 +1,9 @@
-from copy import deepcopy
 import unittest
+from copy import deepcopy
+
 from prem.football import Invalid, hold, touchline
-from prem.scenarios import branch, load, friendly
 from prem.match import advance, observe, score, stops
+from prem.scenarios import branch, friendly, load
 
 
 class MatchTests(unittest.TestCase):
