@@ -42,7 +42,7 @@ def scenarios(root):
         starting = [
             {k: s[k] for k in ("xi", "bench", "plan")} for s in initial["sides"]
         ]
-        for side, team in zip(starting, initial["sides"]):
+        for side, team in zip(starting, initial["sides"], strict=True):
             side["roles"] = {i: p["role"] for i, p in team["players"].items()}
         runs = []
         for key in ("candidate", "baseline"):
