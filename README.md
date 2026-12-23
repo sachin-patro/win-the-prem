@@ -111,3 +111,25 @@ tokens per call, 60s timeout. A season has 152 scheduled decisions and up
 to 76 extras. Provider failures stop the run and are recorded separately.
 Usage depends on the server returning total_tokens and optionally cost.
 Do not send the operator manifest, seed or replay files to a manager.
+
+## Replay viewer
+
+[Download a complete example](results/example.zip), unzip and open
+`paired/replay.html` or `touchline/replay.html` in a current browser.
+The paired folder also contains the Markdown report and the original
+journals for both full seasons.
+
+Generate a standalone HTML file from any of the runs above.
+
+```sh
+python3 -m prem view runs/paired
+python3 -m prem view runs/touchline
+python3 -m prem view runs/panel --pair 3 --output runs/third.html
+```
+
+Open the printed path. No server or network connection is required. Select
+a week on either chart, pick any fixture, scrub the clock or click a stop.
+Decisions show the latest committed choice at or before the selected time,
+the exact observation and the events that followed. Lineups reflect changes
+through that minute. The Club tab tracks transfers and absences. For a
+single season pass its run folder directly. `--pair` is one-based.

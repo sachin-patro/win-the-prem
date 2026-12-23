@@ -126,7 +126,7 @@ def report(root, pairs):
     result["completion"] = completed / len(result["pairs"])
     save(root / "report.json", result)
     title = f"# {result['manager'].title()} vs adaptive · {result['preset']}"
-    headline = f"{result['n']} scored pairs · {completed}/{len(pairs)} candidate runs completed"
+    headline = f"{result['n']} scored {'pair' if result['n'] == 1 else 'pairs'} · {completed}/{len(pairs)} candidate runs completed"
     metric = (
         f"Mean points above adaptive **{result['mean']:+g}**"
         if result["n"]

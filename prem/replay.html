@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Win the Prem • Match centre</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f4ef;
+      color: #122f2a;
+      font:
+        14px/1.45 -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main,
+    header > div {
+      width: min(1160px, 94%);
+      margin: auto;
+    }
+    header {
+      background: #092e27;
+      color: white;
+      border-bottom: 1px solid #315047;
+    }
+    header > div,
+    .bar,
+    .row,
+    .score,
+    .stat,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header > div {
+      height: 58px;
+      font-size: 19px;
+      font-weight: 750;
+      letter-spacing: -0.7px;
+    }
+    header span:last-child,
+    .kicker,
+    .small,
+    th {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+    }
+    header span:last-child {
+      margin-left: auto;
+      color: #c6dfce;
+    }
+    #overview {
+      color: #f5fff9;
+      background: #092e27;
+      padding: 26px 0 34px;
+    }
+    #overview > div {
+      width: min(1160px, 94%);
+      margin: auto;
+      display: grid;
+      grid-template-columns: minmax(250px, 1fr) 1.8fr;
+      gap: 36px;
+      align-items: center;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      letter-spacing: -1.8px;
+      font-size: 38px;
+      line-height: 1.2;
+      margin: 4px 0 10px;
+    }
+    h2 {
+      font-size: 19px;
+      letter-spacing: -0.4px;
+    }
+    h3 {
+      font-size: 15px;
+      margin: 10px 0;
+    }
+    .kicker {
+      color: #b6cbbf;
+    }
+    .stamp {
+      color: #d5ff6a;
+      font-weight: 650;
+      margin-top: 6px;
+    }
+    .charts,
+    .split {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .chart {
+      padding: 12px 14px;
+      background: #153c34;
+      border-radius: 10px;
+    }
+    .chart .bar {
+      font-size: 12px;
+      color: #cdedda;
+    }
+    .chart b {
+      color: white;
+      font-size: 14px;
+    }
+    .chart svg {
+      display: block;
+      width: 100%;
+      height: 80px;
+      cursor: crosshair;
+      margin: 6px 0;
+    }
+    .bar,
+    .stat {
+      justify-content: space-between;
+    }
+    .line {
+      display: inline-block;
+      width: 12px;
+      height: 4px;
+      background: var(--color);
+      vertical-align: middle;
+      border-radius: 3px;
+      margin-right: 5px;
+    }
+    #controls {
+      margin: 20px 0 14px;
+    }
+    .row {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    select,
+    button {
+      font: inherit;
+      color: inherit;
+      border: 1px solid #cad6ce;
+      border-radius: 7px;
+      background: white;
+      cursor: pointer;
+      font-weight: 600;
+      padding: 8px 12px;
+      min-height: 38px;
+      max-width: 100%;
+    }
+    button:hover,
+    select:hover {
+      border-color: #208062;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button.active {
+      background: #143d32;
+      color: white;
+      border-color: #143d32;
+    }
+    .track {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 14px 0;
+    }
+    input {
+      width: 100%;
+      accent-color: #087859;
+      cursor: pointer;
+    }
+    #minute {
+      font-weight: 800;
+      min-width: 46px;
+      font-size: 20px;
+    }
+    #stops button {
+      min-height: 29px;
+      padding: 4px 9px;
+      font-size: 12px;
+    }
+    nav {
+      border-bottom: 1px solid #ccd7ce;
+      gap: 22px;
+      overflow: auto;
+    }
+    nav button {
+      border: none;
+      background: none;
+      padding: 7px 0 10px;
+      font-size: 14px;
+      color: #537368;
+      border-radius: 0;
+      white-space: nowrap;
+    }
+    nav button.active {
+      color: #092e27;
+      background: none;
+      box-shadow: inset 0 -3px #148960;
+    }
+    article {
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #dce3dc;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .head {
+      padding: 14px 20px 10px;
+      border-top: 4px solid var(--color);
+      background: #fbfcfa;
+    }
+    .head h2 {
+      text-transform: capitalize;
+    }
+    .muted,
+    small {
+      color: #58746a;
+      font-size: 12px;
+    }
+    .score {
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 750;
+      padding: 8px 0;
+    }
+    .score strong {
+      font-size: 28px;
+      background: #e9f0eb;
+      border-radius: 8px;
+      padding: 2px 13px;
+      letter-spacing: 1px;
+      white-space: nowrap;
+    }
+    section {
+      padding: 14px 20px;
+    }
+    .stat {
+      font-size: 13px;
+      margin: 4px 0;
+    }
+    .stat span {
+      color: #5d756d;
+    }
+    .event {
+      display: grid;
+      grid-template-columns: 36px 42px 1fr;
+      gap: 5px;
+      border-top: 1px solid #edf0ed;
+      padding: 8px 0;
+      font-size: 13px;
+      align-items: baseline;
+      overflow-wrap: anywhere;
+    }
+    .event b {
+      font-size: 12px;
+    }
+    .event i {
+      font-style: normal;
+      color: #58746a;
+    }
+    .goal {
+      color: #007651;
+      font-weight: 700;
+    }
+    .red,
+    .injury {
+      color: #b63838;
+    }
+    .event small {
+      display: block;
+    }
+    .feed {
+      max-height: 405px;
+      overflow: auto;
+    }
+    details {
+      margin: 9px 0;
+      border: 1px solid #e0e8e1;
+      border-radius: 6px;
+      padding: 9px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+      background: #f0f5f0;
+      padding: 10px;
+      max-height: 380px;
+      overflow: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+    }
+    td,
+    th {
+      text-align: right;
+      border-bottom: 1px solid #edf0ed;
+      padding: 6px 4px;
+    }
+    td:nth-child(2),
+    th:nth-child(2) {
+      text-align: left;
+    }
+    tr.here {
+      background: #e2f4e5;
+      font-weight: 700;
+    }
+    .pitch {
+      display: grid;
+      grid-template-rows: repeat(4, 1fr);
+      background: repeating-linear-gradient(#196147 0 12.5%, #1d684d 12.5% 25%);
+      border-radius: 8px;
+      position: relative;
+      margin: 12px 0;
+      padding: 12px 2px;
+      gap: 12px;
+    }
+    .pitch:before {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      border: 1px solid #ffffff47;
+      background: linear-gradient(transparent 49.6%, #ffffff52 49.6% 50%, transparent 50%);
+    }
+    .pitch:after {
+      content: "";
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 1px solid #ffffff50;
+    }
+    .pitch > div {
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-evenly;
+      gap: 2px;
+      min-height: 30px;
+    }
+    .pitch span {
+      background: #fff;
+      color: #10362c;
+      font-size: 12px;
+      padding: 4px 7px;
+      border-radius: 5px;
+      font-weight: 700;
+      box-shadow: 0 2px 3px #092e2738;
+    }
+    .note {
+      background: #eaf3e9;
+      border-radius: 7px;
+      padding: 10px;
+      overflow-wrap: anywhere;
+      margin: 10px 0;
+    }
+    footer {
+      padding: 20px 0 32px;
+      color: #5c7568;
+      font-size: 12px;
+    }
+    @media (max-width: 800px) {
+      #overview > div {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      #overview {
+        padding: 16px 0;
+      }
+      .split {
+        grid-template-columns: 1fr;
+      }
+      .charts {
+        gap: 8px;
+      }
+      .chart {
+        padding: 8px;
+      }
+      .chart svg {
+        height: 54px;
+      }
+      h1 {
+        font-size: 30px;
+      }
+      .bar {
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      nav {
+        gap: 17px;
+      }
+      header span:last-child {
+        font-size: 10px;
+      }
+      section,
+      .head {
+        padding: 12px;
+      }
+      #controls .row {
+        gap: 5px;
+      }
+      .track {
+        gap: 6px;
+      }
+      .pitch span {
+        font-size: 10px;
+        padding: 4px;
+      }
+      td,
+      th {
+        padding: 5px 2px;
+      }
+      .feed {
+        max-height: 290px;
+      }
+      select {
+        font-size: 13px;
+        padding: 7px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <svg
+        width="31"
+        height="28"
+        viewBox="0 0 32 28"
+        fill="none"
+        stroke="#d5ff6a"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <rect x="1" y="3" width="30" height="22" rx="3" />
+        <path d="M16 3v22M1 9h5v10H1M31 9h-5v10h5" />
+        <circle cx="16" cy="14" r="5" /></svg
+      >Win the Prem<span>Replay room</span>
+    </div>
+  </header>
+  <div id="overview"><div>Loading replay…</div></div>
+  <main>
+    <div id="controls">
+      <div class="bar">
+        <div class="row">
+          <select id="week" aria-label="Matchweek or scenario"></select
+          ><select id="game" aria-label="Fixture"></select>
+        </div>
+        <div class="row" id="stops"></div>
+      </div>
+      <div class="track">
+        <button id="prev" aria-label="Previous minute">−</button
+        ><input type="range" min="0" max="90" value="90" id="time" aria-label="Minute" /><button
+          id="next"
+          aria-label="Next minute"
+        >
+          +</button
+        ><output id="minute"></output>
+      </div>
+      <nav id="tabs" aria-label="Replay panels"></nav>
+    </div>
+    <div class="split" id="cards"></div>
+    <footer>
+      Simulated squads and results · Stats follow the match clock. Season charts and tables show
+      full-time results.
+    </footer>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      esc = (s) =>
+        String(s)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+    const names = { strongest: "Strongest XI", adaptive: "Adaptive", hold: "Hold" },
+      labels = {
+        protect: "Protect a lead",
+        press: "Play through a press",
+        chase: "Chase an equalizer",
+      };
+    const colors = ["#d5ff6a", "#6ed6fa"],
+      ink = ["#7dab25", "#2593bc"],
+      sign = (v) => (v > 0 ? "+" + v : String(v));
+    const option = (s, i) => new Option(s, i),
+      html = (id, h) => ($(id).innerHTML = h),
+      pretty = (v) => "<pre>" + esc(JSON.stringify(v, null, 2)) + "</pre>";
+    let data,
+      runs,
+      scenario,
+      club,
+      w = 0,
+      g = 0,
+      minute = 90,
+      tab = "Timeline",
+      all = false;
+    const label = (r) => esc(names[r.label] || r.label);
+    function chart(key, title) {
+      const n = runs[0].weeks.length,
+        x = (i) => (i * 300) / Math.max(1, n - 1),
+        max = Math.max(4, ...runs.map((r) => r.weeks.at(-1).row.pts));
+      const y = (v) => (key === "rank" ? 5 + ((v - 1) * 70) / 19 : 75 - (v * 70) / max);
+      return (
+        '<div class="chart"><div class="bar"><b>' +
+        title +
+        "</b> MW " +
+        (w + 1) +
+        '</div><svg viewBox="0 0 300 80" preserveAspectRatio="none" data-chart>' +
+        [5, 40, 75].map((i) => '<path d="M0 ' + i + 'H300" stroke="#34574f"/>').join("") +
+        runs
+          .map(
+            (r, i) =>
+              '<polyline points="' +
+              r.weeks.map((a, j) => x(j) + "," + y(a.row[key])).join(" ") +
+              '" fill="none" stroke="' +
+              colors[i] +
+              '" stroke-width="2.5" vector-effect="non-scaling-stroke" ' +
+              (i ? 'stroke-dasharray="5 3"' : "") +
+              "/>",
+          )
+          .join("") +
+        '<path d="M' +
+        x(w) +
+        ' 0v80" stroke="#fff" opacity=".55"/></svg><div class="bar">' +
+        runs
+          .map(
+            (r, i) =>
+              '<span><i class="line" style="--color:' +
+              colors[i] +
+              '"></i>' +
+              label(r) +
+              " <b>" +
+              r.weeks[w].row[key] +
+              "</b></span>",
+          )
+          .join("") +
+        "</div></div>"
+      );
+    }
+    function overview() {
+      let title, sub, info, charts;
+      if (scenario) {
+        const s = scenario.summary,
+          vals = s.means;
+        title = labels[scenario.name];
+        sub = "Continuation " + s.example_seed + " · Fulham";
+        info = "Example from " + s.rows.length + " paired continuations";
+        charts = [
+          ["Mean match points", vals.points],
+          [s.metric.replaceAll("_", " "), vals.signal],
+        ]
+          .map(
+            ([t, v]) =>
+              '<div class="chart"><b>' +
+              esc(t) +
+              "</b>" +
+              runs
+                .map(
+                  (r, i) =>
+                    '<div class="bar" style="color:' +
+                    colors[i] +
+                    ';margin-top:10px">' +
+                    label(r) +
+                    "<b>" +
+                    v[i] +
+                    "</b></div>",
+                )
+                .join("") +
+              "</div>",
+          )
+          .join("");
+      } else {
+        let s = runs[0].settings;
+        title = esc(data.clubs[club]);
+        sub = esc(s.preset) + " · Seed " + s.seed + " · " + runs[0].weeks.length + " weeks";
+        info =
+          data.pair && data.pair.delta != null
+            ? sign(data.pair.delta) +
+              " pts vs adaptive" +
+              (data.n > 1
+                ? " · " + sign(data.mean) + " mean over " + data.n + " pairs"
+                : " · " + runs.map((r) => r.result.record.pts).join(" vs ") + " points")
+            : "Season replay";
+        charts = chart("rank", "Position") + chart("pts", "Points");
+      }
+      html(
+        "overview",
+        '<div><div><div class="kicker">' +
+          sub +
+          "</div><h1>" +
+          title +
+          '</h1><div class="stamp">' +
+          info +
+          '</div></div><div class="charts">' +
+          charts +
+          "</div></div>",
+      );
+      document.querySelectorAll("[data-chart]").forEach(
+        (el) =>
+          (el.onclick = (e) => {
+            $("week").value = Math.round((e.offsetX / el.clientWidth) * (runs[0].weeks.length - 1));
+            selectWeek();
+          }),
+      );
+    }
+    function selectWeek() {
+      let i = +$("week").value;
+      scenario = data.cases?.[i];
+      runs = scenario ? scenario.runs : data.runs;
+      club = scenario ? "FUL" : runs[0].settings.club;
+      w = scenario ? 0 : i;
+      g = 0;
+      const week = runs[0].weeks[w];
+      $("game").replaceChildren(...week.games.map((a, j) => option(a.home + " v " + a.away, j)));
+      $("game").hidden = !!scenario;
+      minute = scenario ? week.decisions[0].observation.minute : 90;
+      overview();
+      render();
+    }
+    const stat = (a, name, b) =>
+      '<div class="stat"><b>' + a + "</b><span>" + name + "</span><b>" + b + "</b></div>";
+    const plan = (p) =>
+      esc(
+        p.formation +
+          " · " +
+          p.press +
+          " press · " +
+          p.route +
+          " · " +
+          p.cover +
+          " cover" +
+          (p.outlet ? " · outlet" : ""),
+      );
+    function event(e, a) {
+      let name = e.kind,
+        detail = "";
+      if (e.zone) {
+        name = (e.counter ? "Counter · " : "") + (e.outcome || e.kind);
+        detail = [e.player, e.route, e.zone, e.xg ? e.xg + " xG" : "", e.pressure + " pressure"]
+          .filter(Boolean)
+          .join(" · ");
+      } else if (e.plan) {
+        name = e.kind === "emergency" ? "Emergency" : "Adjustment";
+        detail = [
+          e.subs.map((pair) => pair.join(" → ")).join(", "),
+          e.vacant.length ? "Vacant " + e.vacant.join(", ") : "",
+          plan(e.plan),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      } else
+        detail = [e.player, e.weeks ? e.weeks + " weeks" : "", e.second ? "second yellow" : ""]
+          .filter(Boolean)
+          .join(" · ");
+      return (
+        '<div class="event ' +
+        esc(e.outcome || e.kind) +
+        '"><i>' +
+        e.minute +
+        "′</i><b>" +
+        esc(e.team ? a.away : a.home) +
+        "</b><div>" +
+        esc(name[0].toUpperCase() + name.slice(1)) +
+        "<small>" +
+        esc(detail) +
+        "</small></div></div>"
+      );
+    }
+    function feed(events, a) {
+      return (
+        '<div class="feed">' +
+        (events.map((e) => event(e, a)).join("") ||
+          '<p class="muted">No events in this interval.</p>') +
+        "</div>"
+      );
+    }
+    function pitch(side, events, t) {
+      let xi = side.xi,
+        shape = side.plan;
+      for (let e of events.filter((e) => e.team === t)) {
+        if (e.xi) {
+          xi = e.xi;
+          shape = e.plan;
+        }
+        if (["red", "injury"].includes(e.kind)) xi = xi.filter((p) => p !== e.player);
+      }
+      const roles = ["F", "M", "D", "G"];
+      return (
+        '<div class="muted">' +
+        plan(shape) +
+        '</div><div class="pitch">' +
+        roles
+          .map(
+            (n, i) =>
+              "<div>" +
+              xi
+                .filter((id) => side.roles[id] === n)
+                .map((id) => "<span>" + esc(id) + "</span>")
+                .join("") +
+              "</div>",
+          )
+          .join("") +
+        "</div><small>Started · " +
+        esc(side.xi.join(" ")) +
+        "</small>"
+      );
+    }
+    function table(week) {
+      return (
+        "<h3>After week " +
+        (w + 1) +
+        "</h3><table><tr>" +
+        ["#", "Club", "W", "D", "L", "GF", "GA", "GD", "Pts"]
+          .map((k) => "<th>" + k + "</th>")
+          .join("") +
+        "</tr>" +
+        week.table
+          .map(
+            (r) =>
+              '<tr class="' +
+              (r.club === club ? "here" : "") +
+              '">' +
+              ["rank", "club", "w", "d", "l", "gf", "ga", "gd", "pts"]
+                .map((k) => "<td>" + esc(r[k]) + "</td>")
+                .join("") +
+              "</tr>",
+          )
+          .join("") +
+        "</table>"
+      );
+    }
+    function decisions(week, a) {
+      const at = (d) => d.observation.minute || 0;
+      const ds = week.decisions;
+      const i = ds.findLastIndex((d) => at(d) <= minute);
+      if (i < 0) return "The first saved decision is at " + at(ds[0]) + "′.";
+      const d = ds[i],
+        o = d.observation,
+        end = ds[i + 1] ? at(ds[i + 1]) : 90;
+      let desc =
+        o.phase === "prematch"
+          ? "Kickoff · " + esc(o.scout.style) + " opponent"
+          : at(d) +
+            "′ · " +
+            esc(o.reasons.join(" / ")) +
+            " · " +
+            o.score.join("–") +
+            " · " +
+            o.counts.join(" v ") +
+            " players";
+      let action = d.action,
+        summary = action.hold
+          ? "Hold the plan"
+          : [
+              action.formation,
+              action.press && action.press + " press",
+              action.route,
+              action.cover && action.cover + " cover",
+              "outlet" in action ? (action.outlet ? "Forward high" : "Drop back") : null,
+              action.sign && "Sign " + action.sign,
+              ...(action.subs || []).map((pair) => pair.join(" → ")),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+      return (
+        "<h3>" +
+        desc +
+        '</h3><div class="note">' +
+        esc(summary) +
+        "</div>" +
+        (d.fallback ? "<b>Scripted fallback</b>" : "") +
+        "<details><summary>What the manager saw</summary>" +
+        pretty(o) +
+        "</details>" +
+        "<details><summary>Submitted action &amp; validation</summary>" +
+        pretty({ action, errors: d.errors, note: d.note }) +
+        "</details>" +
+        "<h3>What followed through " +
+        end +
+        "′</h3>" +
+        feed(
+          a.events.filter(
+            (e) =>
+              e.minute > at(d) &&
+              e.minute <= end &&
+              (!["progress", "turnover"].includes(e.kind) || e.zone === "own"),
+          ),
+          a,
+        )
+      );
+    }
+    function card(r, i) {
+      const week = r.weeks[w],
+        a = week.games[g],
+        ev = a.events.filter((e) => e.minute <= minute);
+      const byTeam = (fn) => [0, 1].map((t) => fn(ev.filter((e) => e.team === t)));
+      const goals = byTeam((es) => es.filter((e) => e.outcome === "goal").length);
+      const shots = byTeam((es) => es.filter((e) => e.kind === "shot").length);
+      const xg = byTeam((es) => es.reduce((n, e) => n + (e.xg || 0), 0).toFixed(2));
+      const count = byTeam((es) => es.filter((e) => e.zone === "box").length);
+      let body = "";
+      if (tab === "Timeline") {
+        const events = ev
+          .filter((e) => all || !["progress", "turnover", "fatigue"].includes(e.kind))
+          .reverse();
+        body =
+          '<div class="bar"><h2>Match feed</h2><button class="filter">' +
+          (all ? "Highlights" : "All events") +
+          "</button></div>" +
+          feed(events, a);
+      } else if (tab === "Decisions") body = decisions(week, a);
+      else if (tab === "Lineups")
+        body = a.starting
+          .map((s, t) => "<h3>" + esc(data.clubs[t ? a.away : a.home]) + "</h3>" + pitch(s, ev, t))
+          .join("");
+      else if (tab === "Table") body = table(week);
+      else {
+        const transfers = r.weeks
+          .slice(0, w + 1)
+          .flatMap((x) => x.transfers)
+          .filter((t) => t.club === club);
+        body =
+          "<h3>Recruitment to date · £" +
+          transfers.reduce((s, p) => s + p.fee, 0) +
+          "m</h3>" +
+          transfers
+            .map(
+              (p) =>
+                '<div class="note">MW ' +
+                p.week +
+                " · " +
+                esc(p.name) +
+                " · " +
+                esc(p.id) +
+                " · " +
+                p.role +
+                " · £" +
+                p.fee +
+                "m</div>",
+            )
+            .join("") +
+          "<h3>Availability after week " +
+          (w + 1) +
+          "</h3>" +
+          (week.news
+            .map(
+              (n) =>
+                "<p>" +
+                esc(
+                  n.injury ? n.injury + " out for " + n.weeks + " weeks" : n.callup + " called up",
+                ) +
+                "</p>",
+            )
+            .join("") || "<p>No new absences or call-ups.</p>") +
+          "<h3>Season protocol</h3><p>" +
+          r.result.decisions +
+          " decisions · " +
+          r.result.invalid +
+          " invalid · " +
+          r.result.fallbacks +
+          " fallbacks · " +
+          r.result.calls +
+          " model calls</p>";
+      }
+      return (
+        '<article style="--color:' +
+        ink[i] +
+        '"><div class="head"><div class="bar"><h2>' +
+        label(r) +
+        '</h2><span class="muted">' +
+        (scenario
+          ? "Continuation " + scenario.summary.example_seed
+          : club + " · #" + week.row.rank + " · " + week.row.pts + " pts") +
+        "</span></div>" +
+        '<div class="score">' +
+        esc(a.home) +
+        "<strong>" +
+        goals.join(" – ") +
+        "</strong>" +
+        esc(a.away) +
+        "</div>" +
+        stat(shots[0], "Shots", shots[1]) +
+        stat(xg[0], "Expected goals", xg[1]) +
+        stat(count[0], "Box entries", count[1]) +
+        "</div><section>" +
+        body +
+        "</section></article>"
+      );
+    }
+    function render() {
+      $("time").value = minute;
+      $("minute").value = minute === 90 ? "FT" : minute + "′";
+      $("next").disabled = minute === 90;
+      $("prev").disabled = minute === 0;
+      let times = g
+        ? [0, 45, 60, 75]
+        : runs.flatMap((r) => r.weeks[w].decisions.map((d) => d.observation.minute || 0));
+      let stops = [...new Set([...times, 90])].sort((a, b) => a - b);
+      $("stops").replaceChildren(
+        ...stops.map((t) => {
+          let b = document.createElement("button");
+          b.textContent = t === 0 ? "Kickoff" : t === 90 ? "FT" : t + "′";
+          b.className = minute === t ? "active" : "";
+          b.onclick = () => {
+            minute = t;
+            if (!g && t !== 90) tab = "Decisions";
+            render();
+          };
+          return b;
+        }),
+      );
+      const tabs = [
+        "Timeline",
+        ...(g ? [] : ["Decisions"]),
+        "Lineups",
+        ...(scenario ? [] : ["Table", "Club"]),
+      ];
+      if (!tabs.includes(tab)) tab = "Timeline";
+      $("tabs").replaceChildren(
+        ...tabs.map((name) => {
+          let b = document.createElement("button");
+          b.textContent = name;
+          b.className = tab === name ? "active" : "";
+          b.onclick = () => {
+            tab = name;
+            render();
+          };
+          return b;
+        }),
+      );
+      html("cards", runs.map(card).join(""));
+      $("cards").style.gridTemplateColumns = runs.length === 1 ? "1fr" : "";
+      document.querySelectorAll(".filter").forEach(
+        (b) =>
+          (b.onclick = () => {
+            all = !all;
+            render();
+          }),
+      );
+    }
+    async function init() {
+      const compressed = Uint8Array.from(atob("__BUNDLE__"), (c) => c.charCodeAt(0));
+      const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+      data = await new Response(stream).json();
+      $("week").replaceChildren(
+        ...(data.cases
+          ? data.cases.map((s, i) => option(labels[s.name], i))
+          : data.runs[0].weeks.map((x, i) => option("Week " + (i + 1), i))),
+      );
+      $("week").onchange = selectWeek;
+      $("game").onchange = () => {
+        g = +$("game").value;
+        render();
+      };
+      $("time").oninput = (e) => {
+        minute = +e.target.value;
+        render();
+      };
+      $("prev").onclick = () => {
+        minute--;
+        render();
+      };
+      $("next").onclick = () => {
+        minute++;
+        render();
+      };
+      if (!data.cases) $("week").value = data.runs[0].weeks.length - 1;
+      selectWeek();
+    }
+    init().catch((e) => {
+      console.error(e);
+      $("overview").textContent =
+        "Could not open the replay. Use a current browser with gzip decompression support.";
+    });
+  </script>
+</html>

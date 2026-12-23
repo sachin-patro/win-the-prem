@@ -267,7 +267,12 @@ class League:
             home=h,
             away=a,
             starting=[
-                dict(xi=s["xi"][:], bench=s["bench"][:], plan=s["plan"].copy())
+                dict(
+                    xi=s["xi"][:],
+                    bench=s["bench"][:],
+                    plan=s["plan"].copy(),
+                    roles={i: p["role"] for i, p in s["players"].items()},
+                )
                 for s in sides
             ],
         )

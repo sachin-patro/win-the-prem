@@ -150,6 +150,12 @@ def calibration(args):
     calibrate(args.root, args.club)
 
 
+def view(args):
+    from .viewer import render
+
+    print(render(args.path, args.pair, args.output))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Win the Prem • simulated data")
     commands = parser.add_subparsers(required=True)
@@ -187,6 +193,11 @@ def main():
     dev.add_argument("--root", default="runs/dev")
     dev.add_argument("--club", default="FUL")
     dev.set_defaults(run=calibration)
+    viewer = commands.add_parser("view")
+    viewer.add_argument("path")
+    viewer.add_argument("--pair", type=int, default=1)
+    viewer.add_argument("--output")
+    viewer.set_defaults(run=view)
     args = parser.parse_args()
     args.run(args)
 

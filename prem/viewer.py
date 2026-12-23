@@ -1,0 +1,92 @@
+"""Package recorded data and the offline replay UI into a portable HTML file."""
+
+import base64
+import gzip
+from pathlib import Path
+
+from .config import CLUBS
+from .football import require
+from .runner import encode, lines, read
+from .scenarios import SIGNALS, friendly, load
+
+
+def season(folder):
+    info = read(folder / "manifest.json")
+    result = read(folder / "result.json")
+    require(result["complete"], "Replay viewer needs a completed run")
+    weeks = list(lines(folder / "matches.jsonl"))
+    club = info["settings"]["club"]
+    for week in weeks:
+        week["decisions"] = []
+        week["row"] = next(r for r in week["table"] if r["club"] == club)
+        week["games"].sort(key=lambda g: (club not in (g["home"], g["away"]), g["id"]))
+    for d in lines(folder / "decisions.jsonl"):
+        weeks[d["week"] - 1]["decisions"].append(d)
+    return dict(
+        label=info["controller"].get("model", info["manager"]),
+        weeks=weeks,
+        settings=info["settings"],
+        result=result,
+    )
+
+
+def scenarios(root):
+    study = read(root / "touchline.json")
+    cases = []
+    for name in SIGNALS:
+        summary = study[name]
+        if "failure" in summary:
+            continue
+        example = read(root / f"{name}.json")
+        initial = friendly(load(name)["seed"])
+        starting = [
+            {k: s[k] for k in ("xi", "bench", "plan")} for s in initial["sides"]
+        ]
+        for side, team in zip(starting, initial["sides"]):
+            side["roles"] = {i: p["role"] for i, p in team["players"].items()}
+        runs = []
+        for key in ("candidate", "baseline"):
+            r = example[key]
+            game = dict(
+                home="FUL",
+                away="BRE",
+                starting=starting,
+                events=r["events"],
+                score=r["score"],
+            )
+            week = dict(games=[game], decisions=r["decisions"], transfers=[], news=[])
+            runs.append(
+                dict(
+                    label=summary["manager"] if key == "candidate" else "hold",
+                    weeks=[week],
+                )
+            )
+        cases.append(dict(name=name, summary=summary, runs=runs))
+    require(cases, "No completed scenarios")
+    return cases
+
+
+def data(root, index=1):
+    if (root / "report.json").exists():
+        report = read(root / "report.json")
+        require(1 <= index <= len(report["pairs"]), "Pair index outside report")
+        pair = report["pairs"][index - 1]
+        return dict(
+            pair=pair,
+            mean=report["mean"],
+            n=report["n"],
+            runs=[season(root / pair[k]) for k in ("candidate", "baseline")],
+        )
+    if (root / "touchline.json").exists():
+        return dict(cases=scenarios(root))
+    return dict(runs=[season(root)])
+
+
+def render(root, index=1, output=None):
+    root = Path(root)
+    bundle = dict(**data(root, index), clubs={c: v[0] for c, v in CLUBS.items()})
+    payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
+    template = Path(__file__).with_name("replay.html").read_text()
+    path = Path(output) if output else root / "replay.html"
+    path.write_text(template.replace("__BUNDLE__", payload))
+    return path.resolve()
