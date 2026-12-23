@@ -18,6 +18,8 @@ class ViewerTests(unittest.TestCase):
             root = Path(temp)
             report = evaluate(root, [Scenario()], "strongest")
             page = render(root).read_text()
+            for marker in ("__SCRIPT__", "__STYLE__", "__STADIUM__", "__BUNDLE__"):
+                self.assertNotIn(marker, page)
             encoded = re.search(r'atob\(\s*["\x27]([a-zA-Z0-9+/=]+)', page)[1]
             payload = json.loads(gzip.decompress(base64.b64decode(encoded)))
             self.assertEqual(payload["pair"], report["pairs"][0])
@@ -35,6 +37,10 @@ class ViewerTests(unittest.TestCase):
                 for week in run["weeks"]:
                     game = week["games"][0]
                     self.assertIn("FUL", (game["home"], game["away"]))
+                    side = game["starting"][int(game["away"] == "FUL")]
+                    squad = week["decisions"][0]["observation"]["squad"]
+                    for player in squad:
+                        self.assertEqual(side["names"][player["id"]], player["name"])
                     self.assertEqual(
                         game["score"],
                         [

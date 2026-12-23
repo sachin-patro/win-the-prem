@@ -22,21 +22,30 @@ def season(folder):
     # Original simulated journals stored only IDs. Recreate the names using
     # the same seeded generator once per player, without changing the logs.
     @cache
-    def simulated_name(pid, role):
-        return player(info["settings"]["seed"], pid, role, 0)["name"]
+    def simulated_name(pid):
+        return player(info["settings"]["seed"], pid, "", 0)["name"]
 
     for week in weeks:
         if info["settings"].get("roster", "simulated") == "simulated":
             for game in week["games"]:
                 for side in game["starting"]:
-                    side["names"] = {
-                        i: simulated_name(i, role) for i, role in side["roles"].items()
-                    }
+                    side["names"] = {i: simulated_name(i) for i in side["roles"]}
         week["decisions"] = []
         week["row"] = next(r for r in week["table"] if r["club"] == club)
         week["games"].sort(key=lambda g: (club not in (g["home"], g["away"]), g["id"]))
     for d in lines(folder / "decisions.jsonl"):
-        weeks[d["week"] - 1]["decisions"].append(d)
+        week = weeks[d["week"] - 1]
+        week["decisions"].append(d)
+        # Include reserves missing from the matchday squad for club news.
+        if d["observation"]["phase"] == "prematch":
+            match = week["games"][0]
+            side = match["starting"][int(match["away"] == club)]
+            names = side.setdefault("names", {})
+            names.update({p["id"]: p["name"] for p in d["observation"]["squad"]})
+            for item in week["news"]:
+                if "callup" in item:
+                    pid = item["callup"]
+                    names[pid] = simulated_name(pid)
     return dict(
         label=info["controller"].get("model", info["manager"]),
         weeks=weeks,
