@@ -1,0 +1,74 @@
+# 2026/27 roster snapshot
+
+The [CSV](2026-27-gw16.csv) is a reduced snapshot of the
+[official FPL feed](https://fantasy.premierleague.com/api/bootstrap-static/)
+retrieved on December 23, 2026, after Gameweek 16. It keeps football fields
+for 580 players across the 20 current clubs. The feed changes throughout
+the year. No live data is fetched during a benchmark. For the broader
+registration list including academy players, see the
+[Premier League squad lists](https://www.premierleague.com/en/news/4706139).
+
+Players marked removed or unavailable (`u`, including transfers out and
+loans away) were excluded. Injured, suspended and doubtful players remain
+in the starting pool and begin healthy. Player IDs use the FPL player
+code prefixed with P. Use the known name where supplied and first and
+last name otherwise. Source roles are G, D, M and F. Selected wide attackers
+count as forwards in the simulation so every squad supports three forwards.
+The exact mapping is in [rosters.py](../rosters.py).
+
+## FC 27 ratings
+
+[fc27.csv](fc27.csv) contains only the numeric fields used for this local
+analysis and the reviewed FPL code to EA player ID mapping. Keep the FPL
+club and role when the older ratings snapshot lists a different team.
+
+* 542 players use MikeDPad's [EA SPORTS FC 27 Player Ratings, version 4](https://www.kaggle.com/datasets/mikedpad/ea-sports-fc27-player-ratings/versions/4).
+  This is a September 12, 2026 snapshot of EA's public ratings for analysis
+  and education. The source describes it as unofficial and non-commercial.
+* Two more base items come from the October [FIFPlay dataset by samteoid, version 1](https://www.kaggle.com/datasets/samteoid/fc-27-players-dataset/versions/1).
+  Leon Goretzka and Omar Richards use explicit item IDs to avoid upgraded
+  cards. Kaggle lists Open Database and Database Contents licenses for
+  this source. Ratings originate with EA Sports.
+* Matching used date of birth with player name or club to find candidates,
+  followed by name review and explicit matches for transfers, alternate
+  spellings, twins and missing dates. The reviewed codes in the first two
+  columns are authoritative. No personal dates, photos or card art are stored.
+  The loader checks uniqueness and the required attributes for each role.
+
+The 544 matches cover 313,680 of 314,185 minutes in this FPL snapshot
+(99.84%). They include 27 of 29 Chelsea players and 29 of 32 Manchester
+United players. The remaining 36 have no confident match in these sources.
+Their overall and each individual attribute are the medians for rated players
+in the same role with up to 90 minutes and an overall of 70 or lower. Public
+state marks those profiles as `estimated`, matched players as `FC27`, and
+fictional recruits or academy players as `generated`. The optional
+[peak sprint speed](https://www.premierleague.com/en/news/4737123/) in km/h
+is context only. Pace calculations use the FC rating.
+
+[Paired tests](../../results/attributes.md) demonstrate how these fields
+affect play. Each run records the roster and ratings digests. To reproduce
+the numerical columns, unzip the two sources above and run
+
+```sh
+python3 -m prem.fc27 players.csv fc27-players-2026-10-11.csv rebuilt.csv
+cmp rebuilt.csv prem/data/fc27.csv
+```
+
+The importer checks both upstream file digests. It uses the existing ID
+columns to select rows and never attempts a fuzzy match at runtime.
+
+## Reproducing the FPL roster
+
+The versioned input to the game is the CSV. The run manifest includes the
+snapshot ID, grading version and file digest. To reproduce the reduction
+from a previously saved GW16 bootstrap-static response, run
+
+```sh
+python3 -m prem.rosters bootstrap-static.json reduced.csv
+cmp reduced.csv prem/data/2026-27-gw16.csv
+```
+
+The original response had SHA-256
+`6827db3d006c5041916bee23f0ebb571a0c72a592aaec9462a613f6c4adca3c0`.
+Later responses can differ. Give a refreshed dataset its own version
+and retain this snapshot to preserve replay compatibility.

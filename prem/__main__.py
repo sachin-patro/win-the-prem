@@ -66,6 +66,7 @@ def human_manager(obs, error):
 
 def scenario_args(cmd):
     cmd.add_argument("--club", default="FUL")
+    cmd.add_argument("--roster", choices=["simulated", "2026-27"], default="simulated")
     cmd.add_argument("--seed", type=int, default=1)
     cmd.add_argument("--preset", choices=PRESETS, default="standard")
     cmd.add_argument("--control", choices=CONTROLS, default="full")
@@ -83,6 +84,7 @@ def scenario(args):
             k: getattr(args, k)
             for k in (
                 "club",
+                "roster",
                 "seed",
                 "preset",
                 "control",
@@ -161,9 +163,32 @@ def view(args):
     print(render(args.path, args.pair, args.output))
 
 
+def squad_list(args):
+    from .league import League
+
+    players = League(Scenario(club=args.club, roster="2026-27")).observe()["squad"]
+    from .fc27 import KEEPERS, OUTFIELD
+
+    print("2026/27 · GW16 · FC 27 base ratings /99 · * estimated")
+    for keepers, fields in ((False, OUTFIELD), (True, KEEPERS)):
+        keys = ["stamina", *fields]
+        print("ID       Role OVR", " ".join(k[:3].upper() for k in keys), "Player")
+        for p in players:
+            if (p["role"] == "G") != keepers:
+                continue
+            print(
+                f"{p['id']:<9}{p['role']:>3} {p['rating']:>3}",
+                " ".join(f"{p['attributes'][k]:>3}" for k in keys),
+                p["name"] + (" *" if p["rating_source"] == "estimated" else ""),
+            )
+
+
 def main():
     parser = argparse.ArgumentParser(description="Win the Prem • simulated data")
     commands = parser.add_subparsers(required=True)
+    roster = commands.add_parser("squad")
+    roster.add_argument("--club", default="CHE")
+    roster.set_defaults(run=squad_list)
     game = commands.add_parser("match")
     game.add_argument("--snapshot", choices=SIGNALS)
     game.add_argument("--seed", type=int, default=1)

@@ -4,12 +4,12 @@ import hashlib
 import struct
 from copy import deepcopy
 
+from .config import ATTRIBUTES, TACTICS
 from .config import BALL as B
 from .config import BUILD as A
 from .config import CHANCE as C
 from .config import FATIGUE as F
 from .config import INCIDENT as I
-from .config import TACTICS
 from .football import fields, ids, require, shape_ok, tactics, touchline
 
 STOPS = (45, 60, 75)
@@ -93,6 +93,12 @@ def public_player(p):
         rating=p["rating"],
         fit=round(p["fit"], 1),
         yellow=p["yellow"],
+        **{k: p[k] for k in ("generated", "peak_kmh", "rating_source") if k in p},
+        **(
+            {"name": p["name"], "attributes": p["attributes"].copy()}
+            if "attributes" in p
+            else {}
+        ),
     )
 
 
@@ -226,8 +232,13 @@ def emergency(m, t):
     us["last"] = last
 
 
-def skill(p):
-    return p["rating"] - (100 - p["fit"]) * F["skill_loss"]
+def skill(p, attribute=None):
+    rating = p["rating"]
+    if attribute and "attributes" in p:
+        rating += ATTRIBUTES["blend"] * (
+            p["attributes"].get(attribute, rating) - rating
+        )
+    return rating - (100 - p["fit"]) * F["skill_loss"]
 
 
 def drain(m, t):
@@ -245,15 +256,67 @@ def drain(m, t):
         p = s["players"][i]
         s["played"][i] += 1
         before = p["fit"]
-        p["fit"] = max(0, before - rate * (F["keeper"] if p["role"] == "G" else 1))
+        fatigue = rate * (F["keeper"] if p["role"] == "G" else 1)
+        if "attributes" in p:
+            fatigue *= 1 + (75 - p["attributes"]["stamina"]) * ATTRIBUTES["stamina"]
+        p["fit"] = max(0, before - fatigue)
         if before > F["warning"] >= p["fit"]:
             log(m, t, "fatigue", player=i)
         groups[p["role"]].append(p)
     return groups
 
 
-def mean(group):
-    return sum(map(skill, group)) / len(group) if group else 35
+def mean(group, attribute=None):
+    return sum(skill(p, attribute) for p in group) / len(group) if group else 35
+
+
+def matchup(atk, defn, route, counter, high):
+    """Return buildup and shot-rate adjustments for the attacking route."""
+    backs = defn["D"]
+    runners = atk["F"] or atk["M"]
+    long = route == "direct"
+    wide = route in ("left", "right")
+    build = 0
+    if long:
+        build += ATTRIBUTES["duel"] * (
+            mean(runners, "strength") - mean(backs, "strength")
+        )
+        build += ATTRIBUTES["distribution"] * (
+            mean(atk["G"], "kicking") - ATTRIBUTES["neutral"]
+        )
+    if wide or counter:
+        build += ATTRIBUTES["race"] * (mean(runners, "pace") - mean(backs, "pace"))
+        build += ATTRIBUTES["burst"] * (
+            mean(runners, "acceleration") - mean(backs, "acceleration")
+        )
+    if not long:
+        carriers = runners if wide else atk["M"]
+        resistance = mean(backs, "defending") if wide else mean(defn["M"], "defending")
+        build += (
+            ATTRIBUTES["dribble"]
+            * (mean(carriers, "dribbling") - resistance)
+            * (1 + int(high))
+        )
+    creation = ATTRIBUTES["movement"] * (
+        mean(runners, "positioning") - ATTRIBUTES["neutral"]
+    )
+    if not long:
+        creation += ATTRIBUTES["vision"] * (
+            mean(atk["M"], "vision") - ATTRIBUTES["neutral"]
+        )
+    return build, creation
+
+
+def shot_edge(finish, quality, keepers):
+    """How much does the striker outperform the marker and goalkeeper?"""
+    if "attributes" not in finish:
+        return skill(finish) - (quality + mean(keepers)) / 2
+    weight = ATTRIBUTES["composure"]
+    striker = (1 - weight) * skill(finish, "finishing") + weight * skill(
+        finish, "composure"
+    )
+    keeper = sum(w * mean(keepers, k) for k, w in ATTRIBUTES["keeper"].items())
+    return striker - (quality + keeper) / 2
 
 
 def pick(group, draw):
@@ -273,7 +336,7 @@ def possession(m, previous):
     def control(t):
         mids = groups[t]["M"]
         return (
-            mean(mids) * B["skill"]
+            mean(mids, "passing") * B["skill"]
             + len(mids) * B["midfield"]
             + press[t] * B["press"]
             + B["direct"] * (plans[t]["route"] == "direct")
@@ -305,7 +368,11 @@ def possession(m, previous):
     if d[2] > B["preferred"]:
         route = wing if route != "left" and route != "right" else "center"
     long = route == "direct"
-    edge = (mean(atk["M"]) - mean(defn["M"])) * A["skill"]
+    edge = (mean(atk["M"], "passing") - mean(defn["M"], "passing")) * A["skill"]
+    creation = 0
+    if any("attributes" in p for p in atk["G"]):
+        build, creation = matchup(atk, defn, route, counter, high)
+        edge += build
     loss = (
         A["loss"]
         + high * A["press"]
@@ -328,12 +395,13 @@ def possession(m, previous):
             if lane == "left"
             else defenders[-1:]
         )
-        quality = mean(channel)
+        quality = mean(channel, "defending")
         pressure = (
             A["shade"] if shade == lane else -A["gap"] if shade != "balanced" else 0
         )
         shot = (
             A["shot"]
+            + creation
             + edge
             + counter * A["counter"]
             + high * A["high_line"]
@@ -360,7 +428,7 @@ def possession(m, previous):
                 + counter * C["counter"]
                 + (route in ("left", "right")) * C["cutback"]
                 + long * C["long"]
-                + C["quality"] * (skill(finish) - (quality + mean(defn["G"])) / 2)
+                + C["quality"] * shot_edge(finish, quality, defn["G"])
             )
             xg = round(min(C["maximum"], max(C["minimum"], xg)), 3)
             outcome = (

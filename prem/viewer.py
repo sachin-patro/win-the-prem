@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .config import CLUBS
 from .football import require
+from .rosters import CURRENT
 from .runner import encode, lines, read
 from .scenarios import SIGNALS, friendly, load
 
@@ -84,7 +85,9 @@ def data(root, index=1):
 
 def render(root, index=1, output=None):
     root = Path(root)
-    bundle = dict(**data(root, index), clubs={c: v[0] for c, v in CLUBS.items()})
+    bundle = dict(
+        **data(root, index), clubs={c: v[0] for c, v in (CLUBS | CURRENT).items()}
+    )
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     template = Path(__file__).with_name("replay.html").read_text()
     path = Path(output) if output else root / "replay.html"
