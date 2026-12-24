@@ -6,6 +6,8 @@ import json
 from .football import Invalid, hold, touchline
 from .league import CONTROLS, PRESETS, Scenario
 from .match import advance, observe, score
+from .numbers import PLAYER_IDS, SquadNumbers
+from .openrouter import Budget, add_options, options
 from .runner import replay, run, scripted
 from .scenarios import SIGNALS, friendly, load
 
@@ -64,6 +66,9 @@ def human_manager(obs, error):
     return human(obs, scripted(obs))
 
 
+human_manager.metadata = {"player_ids": PLAYER_IDS}
+
+
 def scenario_args(cmd):
     cmd.add_argument("--club", default="FUL")
     cmd.add_argument("--roster", choices=["simulated", "2026-27"], default="simulated")
@@ -105,7 +110,7 @@ def season(args):
         args.manager,
         human_manager
         if args.manager == "human"
-        else controller(args.manager, args.model),
+        else controller(args.manager, args.model, args.ledger),
         args.root,
         args.resume,
     )
@@ -116,6 +121,7 @@ def season(args):
         )
     )
     print("Saved", args.root + "/" + result["run"])
+    return result["complete"]
 
 
 def verify(args):
@@ -133,22 +139,37 @@ def benchmark(args):
     from dataclasses import replace
 
     from .league import DEVELOPMENT, HELD_OUT, PANEL
-    from .study import evaluate
+    from .study import compare, evaluate
 
     sc = scenario(args)
     scenarios = [sc]
     if args.panel:
         seeds = DEVELOPMENT if args.panel == "dev" else HELD_OUT
         scenarios = [replace(sc, club=c, seed=i) for c in PANEL for i in seeds]
-    result = evaluate(args.root, scenarios, args.manager, args.model, args.resume)
+    if len(args.models) > 1:
+        complete = compare(args.root, scenarios, args.models, args.ledger, args.resume)
+        print(args.root + "/comparison.md")
+        return complete
+    result = evaluate(
+        args.root,
+        scenarios,
+        args.manager,
+        args.models[0],
+        args.resume,
+        budget=args.ledger,
+    )
     print({k: v for k, v in result.items() if k != "pairs"})
     print(args.root + "/report.md")
+    return result["completion"] == 1
 
 
 def touch(args):
     from .study import touch_study
 
-    touch_study(args.root, args.manager, args.model, args.count)
+    result = touch_study(
+        args.root, args.manager, args.model, args.count, budget=args.ledger
+    )
+    return all("failure" not in row for row in result.values())
 
 
 def calibration(args):
@@ -166,18 +187,19 @@ def view(args):
 def squad_list(args):
     from .league import League
 
-    players = League(Scenario(club=args.club, roster="2026-27")).observe()["squad"]
+    obs = League(Scenario(club=args.club, roster="2026-27")).observe()
+    players = SquadNumbers().observe(obs)["squad"]
     from .fc27 import KEEPERS, OUTFIELD
 
     print("2026/27 · GW16 · FC 27 base ratings /99 · * estimated")
     for keepers, fields in ((False, OUTFIELD), (True, KEEPERS)):
         keys = ["stamina", *fields]
-        print("ID       Role OVR", " ".join(k[:3].upper() for k in keys), "Player")
+        print("No. Role OVR", " ".join(k[:3].upper() for k in keys), "Player")
         for p in players:
             if (p["role"] == "G") != keepers:
                 continue
             print(
-                f"{p['id']:<9}{p['role']:>3} {p['rating']:>3}",
+                f"{p['id']:<4}{p['role']:>3} {p['rating']:>3}",
                 " ".join(f"{p['attributes'][k]:>3}" for k in keys),
                 p["name"] + (" *" if p["rating_source"] == "estimated" else ""),
             )
@@ -198,7 +220,7 @@ def main():
     scenario_args(league)
     league.add_argument(
         "--manager",
-        choices=["human", "adaptive", "strongest", "codex"],
+        choices=["human", "adaptive", "strongest", "codex", "openrouter"],
         default="adaptive",
     )
     league.add_argument("--model")
@@ -211,14 +233,21 @@ def main():
     evaluate.add_argument("--panel", choices=["dev", "held"])
     evaluate.add_argument(
         "--manager",
-        choices=["strongest", "fake", "model", "codex"],
+        choices=["strongest", "fake", "model", "codex", "openrouter"],
         default="strongest",
     )
-    evaluate.add_argument("--model")
+    evaluate.add_argument(
+        "--model",
+        dest="models",
+        action="append",
+        help="Repeat to compare OpenRouter models",
+    )
     evaluate.set_defaults(run=benchmark, root="runs/paired")
     study = commands.add_parser("touchline")
     study.add_argument(
-        "--manager", choices=["adaptive", "fake", "model", "codex"], default="adaptive"
+        "--manager",
+        choices=["adaptive", "fake", "model", "codex", "openrouter"],
+        default="adaptive",
     )
     study.add_argument("--model")
     study.add_argument("--count", type=int, default=100)
@@ -233,8 +262,36 @@ def main():
     viewer.add_argument("--pair", type=int, default=1)
     viewer.add_argument("--output")
     viewer.set_defaults(run=view)
+    for cmd in (league, evaluate, study):
+        add_options(cmd)
     args = parser.parse_args()
-    args.run(args)
+    if not hasattr(args, "manager"):
+        return args.run(args)
+    enabled = args.manager == "openrouter"
+    if hasattr(args, "models"):
+        args.models = args.models or [None]
+        if len(args.models) > 1 and not enabled:
+            parser.error("Repeating --model requires --manager openrouter")
+    if enabled and getattr(args, "control", None) == "scripted":
+        parser.error("Scripted control assigns no decisions to OpenRouter")
+    args.ledger = None
+    try:
+        limits = options(
+            args, enabled, args.models if hasattr(args, "models") else [args.model]
+        )
+        if limits:
+            args.ledger = Budget(
+                args.root, **limits, resume=getattr(args, "resume", False)
+            )
+        completed = args.run(args)
+    except (Invalid, FileExistsError, FileNotFoundError) as exc:
+        parser.error(str(exc))
+    finally:
+        if args.ledger:
+            args.ledger.export()
+            print(args.root + "/openrouter-usage.json")
+    if enabled and not completed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

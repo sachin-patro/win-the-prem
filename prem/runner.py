@@ -8,6 +8,7 @@ from statistics import mean
 
 from .football import Invalid, hold, opening, require, touchline
 from .league import SHORT, League, Scenario, standings
+from .numbers import PLAYER_IDS, SquadNumbers
 
 
 def encode(obj):
@@ -56,17 +57,19 @@ def commit(league, obs, action):
     return league.submit_touchline_action(action)
 
 
-def decide(obs, controller, accept):
+def decide(obs, controller, accept, numbers=None):
     """Validation has no side effects. Attempt accounting belongs to the runner."""
     errors = []
     if controller:
+        view = numbers.observe(obs) if numbers else obs
         for _ in range(2):
             choice = None
             try:
                 choice = controller(
-                    deepcopy(obs), errors[-1]["error"] if errors else None
+                    deepcopy(view), errors[-1]["error"] if errors else None
                 )
-                return choice, accept(choice), errors, False
+                action = numbers.decode(choice) if numbers else choice
+                return action, accept(action), errors, False
             except Invalid as exc:
                 errors.append(dict(action=choice, error=str(exc)))
     choice = scripted(obs)
@@ -161,7 +164,8 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if sc.control == "scripted":
         controller = None
     require(
-        manager in ("adaptive", "strongest", "human", "fake", "model", "codex"),
+        manager
+        in ("adaptive", "strongest", "human", "fake", "model", "codex", "openrouter"),
         "Unknown manager",
     )
     require(
@@ -171,6 +175,8 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if hasattr(controller, "set_scenario"):
         controller.set_scenario(sc)
     info = manifest(sc, manager, getattr(controller, "metadata", {}))
+    if hasattr(controller, "bind_run"):
+        controller.bind_run(info["run"])
     folder = Path(root) / info["run"]
     if resume:
         require(info == read(folder / "manifest.json"), "Incompatible run")
@@ -188,6 +194,13 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
         save(folder / "manifest.json", info)
         league = League(sc)
         rows = []
+    numbers = (
+        SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
+    )
+    if numbers:
+        for row in rows:
+            if sc.control != "prematch" or row["observation"]["phase"] == "prematch":
+                numbers.observe(row["observation"])
     obs = league.observe()
     failure = None
     with (
@@ -204,7 +217,7 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                     None if sc.control == "prematch" and league.current else controller
                 )
                 action, new, errors, fallback = decide(
-                    obs, policy, lambda a, state=obs: commit(league, state, a)
+                    obs, policy, lambda a, state=obs: commit(league, state, a), numbers
                 )
                 item = dict(
                     week=week,

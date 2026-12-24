@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 
 from .brief import BRIEF, REPLY, assignment, model_prompt, references
 from .football import Invalid, require
+from .numbers import PLAYER_IDS
 from .runner import ProviderFailure, encode, scripted
 
 
@@ -40,6 +41,7 @@ class Model:
         )
         self.metadata = dict(
             model=model,
+            player_ids=PLAYER_IDS,
             prompt=model_prompt(BRIEF, references(), self.reply),
             context="one observation + last note",
             max_note=400,
@@ -80,9 +82,9 @@ class Model:
         for k in self.usage:
             self.usage[k] = previous.get(k, self.usage[k])
 
-    def __call__(self, obs, error):
+    def payload(self, obs, error):
         message = encode(dict(observation=obs, note=self.note, correction=error))
-        body = dict(
+        return dict(
             model=self.metadata["model"],
             max_tokens=self.metadata["max_tokens"],
             messages=[
@@ -93,6 +95,9 @@ class Model:
                 dict(role="user", content=message),
             ],
         )
+
+    def __call__(self, obs, error):
+        body = self.payload(obs, error)
         self.usage["calls"] += 1
         try:
             data = self.client(body)
@@ -115,6 +120,9 @@ class Model:
             AttributeError,
         ) as exc:
             raise ProviderFailure(type(exc).__name__) from exc
+        return self.parse(raw)
+
+    def parse(self, raw):
         try:
             output = json.loads(raw)
             encode(output)
@@ -122,7 +130,10 @@ class Model:
             raise Invalid(
                 "Return a valid JSON object containing action and optional note"
             ) from exc
-        require(isinstance(output, dict) and "action" in output, "Missing action")
+        require(
+            isinstance(output, dict) and "action" in output,
+            'Missing top-level "action". Put the full decision inside "action" with "note" alongside it.',
+        )
         note = output.get("note", "")
         require(type(note) is str, "Expected a string note")
         self.note = note[:400]

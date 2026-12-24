@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .config import CLUBS
 from .football import player, require
+from .numbers import PLAYER_IDS, SquadNumbers
 from .rosters import CURRENT
 from .runner import encode, lines, read
 from .scenarios import SIGNALS, friendly, load
@@ -33,6 +34,9 @@ def season(folder):
         week["decisions"] = []
         week["row"] = next(r for r in week["table"] if r["club"] == club)
         week["games"].sort(key=lambda g: (club not in (g["home"], g["away"]), g["id"]))
+    numbers = (
+        SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
+    )
     for d in lines(folder / "decisions.jsonl"):
         week = weeks[d["week"] - 1]
         week["decisions"].append(d)
@@ -46,6 +50,14 @@ def season(folder):
                 if "callup" in item:
                     pid = item["callup"]
                     names[pid] = simulated_name(pid)
+        if numbers and (
+            info["settings"]["control"] != "prematch"
+            or d["observation"]["phase"] == "prematch"
+        ):
+            # Keep canonical action IDs for the pitch and use squad numbers
+            # for the manager's observation and decision in technical details.
+            d["observation"] = numbers.observe(d["observation"])
+            d["numbered_action"] = numbers.encode(d["action"])
     return dict(
         label=info["controller"].get("model", info["manager"]),
         weeks=weeks,

@@ -1,11 +1,16 @@
 """Common controller for the live episode and its independent offline replay."""
 
 from prem.football import Invalid, require
+from prem.numbers import PLAYER_IDS
 
 
 class Manager:
     def __init__(self, label, exchange):
-        self.metadata = {"model": label, "protocol": "harbor-v1"}
+        self.metadata = {
+            "model": label,
+            "protocol": "harbor-v1",
+            "player_ids": PLAYER_IDS,
+        }
         self.exchange = exchange
         self.turn = 0
         self.note = ""
@@ -18,9 +23,21 @@ class Manager:
         )
         require(packet.get("turn") == self.turn, "Stale turn")
         # Optional telemetry is diagnostic only. It never determines reward.
-        for key in ("calls", "tokens"):
+        for key in (
+            "calls",
+            "tokens",
+            "prompt_tokens",
+            "completion_tokens",
+            "latency_ms",
+            "corrections",
+            "unconfirmed_calls",
+        ):
             value = packet.get(key)
             if type(value) is int and value >= 0:
+                self.usage[key] = value
+        for key in ("cost", "reserved"):
+            value = packet.get(key)
+            if type(value) in (float, int) and 0 <= value < float("inf"):
                 self.usage[key] = value
         self.note = str(packet.get("note", ""))[:400]
         if packet.get("invalid") or type(packet.get("action")) is not dict:

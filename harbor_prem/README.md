@@ -63,7 +63,7 @@ rules in [RULES.md](../prem/manager_docs/RULES.md), the action contract in
 The Harbor shell instructions live in [instruction.md](task/instruction.md).
 The host agent takes the assignment above the workspace heading and reads
 the reference files from that task. Local model runs use the same materials.
-Both structured adapters request one JSON reply per decision. The shell
+The structured adapters request one JSON reply per decision. The shell
 agent sees the commands for interacting with the workspace instead.
 
 ## Use a ChatGPT subscription
@@ -88,6 +88,23 @@ previous note and any validation error. The CLI runs without shell tools.
 The launcher strips API key overrides, and the adapter rejects API-key login.
 No Codex profile is mounted in Docker. Harbor's built-in `-a codex` uses a
 different setup.
+
+## Use OpenRouter
+
+Set `OPENROUTER_API_KEY` on the host and configure a key credit limit before
+running. This example spends OpenRouter credits. Replace the placeholder
+with one text model that supports JSON output.
+
+```sh
+python3 -m harbor_prem --agent openrouter --model provider/model \
+  --club CHE --preset smoke --max-cost-usd 0.50
+```
+
+The host agent uses the same [price and spending checks](../README.md#how-spending-works)
+as the local runner. The key stays out of the task, Docker containers and
+verifier. Each launch creates a fresh budget under `runs/harbor/`. Its
+`openrouter-usage.json` sits alongside `jobs/`. For a shared budget across
+models or a resumable season use `python3 -m prem evaluate` instead.
 
 ## Results and verification
 

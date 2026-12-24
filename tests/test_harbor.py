@@ -20,7 +20,10 @@ from prem.runner import encode, read, scripted
 class HarborTests(unittest.TestCase):
     def test_codex_launcher_uses_host_subscription_agent(self):
         keys = dict(
-            OPENAI_API_KEY="unused", CODEX_API_KEY="unused", PREM_API_KEY="unused"
+            OPENAI_API_KEY="unused",
+            CODEX_API_KEY="unused",
+            PREM_API_KEY="unused",
+            OPENROUTER_API_KEY="unused",
         )
         with (
             TemporaryDirectory() as temp,
@@ -43,6 +46,41 @@ class HarborTests(unittest.TestCase):
             )
             self.assertEqual(cmd[cmd.index("-m") + 1], "example")
             self.assertFalse(keys.keys() & launch.call_args.kwargs["env"].keys())
+
+    def test_openrouter_launcher_keeps_key_on_host(self):
+        key = "not-a-real-key"
+        with (
+            TemporaryDirectory() as temp,
+            patch(
+                "sys.argv",
+                [
+                    "harbor_prem",
+                    "--agent",
+                    "openrouter",
+                    "--model",
+                    "example/cheap",
+                    "--max-cost-usd",
+                    "0.25",
+                ],
+            ),
+            patch.dict(os.environ, OPENROUTER_API_KEY=key, PREM_API_KEY="unused"),
+            patch("harbor_prem.__main__.mkdtemp", return_value=temp),
+            patch("harbor_prem.__main__.subprocess.run") as launch,
+        ):
+            with self.assertRaisesRegex(SystemExit, "Missing Harbor job result"):
+                main()
+            cmd = launch.call_args.args[0]
+            env = launch.call_args.kwargs["env"]
+            self.assertIn("harbor_prem.agent:OpenRouterAgent", cmd)
+            self.assertNotIn(key, " ".join(cmd))
+            self.assertNotIn("PREM_API_KEY", env)
+            self.assertEqual(env["OPENROUTER_API_KEY"], key)
+            config = json.loads(env["PREM_OPENROUTER_CONFIG"])
+            self.assertEqual(config["max_cost_usd"], "0.25")
+            self.assertEqual(config["model"], "example/cheap")
+            for file in Path(temp).rglob("*"):
+                if file.is_file():
+                    self.assertNotIn(key.encode(), file.read_bytes())
 
     def test_task(self):
         with TemporaryDirectory() as temp:
@@ -99,7 +137,10 @@ class HarborTests(unittest.TestCase):
                     while not view["done"]:
                         view = play(
                             dict(
-                                turn=view["turn"], action=scripted(view["observation"])
+                                turn=view["turn"],
+                                action=scripted(view["observation"]),
+                                cost=0.001,
+                                latency_ms=400,
                             )
                         )
                 finally:
@@ -112,6 +153,8 @@ class HarborTests(unittest.TestCase):
             self.assertIsNone(report["pairs"][0]["delta"])
             self.assertTrue((output / "replay.html").is_file())
             result = source / report["pairs"][0]["candidate"] / "result.json"
+            self.assertEqual(read(result)["cost"], 0.001)
+            self.assertEqual(read(result)["latency_ms"], 400)
             original = result.read_bytes()
             self.assertEqual(read(result)["fallbacks"], 1)
             result.write_text("{}")

@@ -31,7 +31,7 @@ The frozen scenarios are actual match states. Regenerate with
 Use [Harbor with Docker](harbor_prem/README.md) to run and independently
 verify the same benchmark. The default two-match check uses a script and
 requires no model credentials. You can also export the task for Harbor's CLI
-or run the manager with your local Codex subscription.
+or run the manager with your local Codex subscription or OpenRouter.
 
 ```sh
 python3 -m harbor_prem
@@ -46,6 +46,14 @@ python3 -m prem season --roster 2026-27 --manager human --club CHE --root runs/c
 python3 -m prem evaluate --roster 2026-27 --club MUN --manager strongest --root runs/current-study
 python3 -m prem view runs/current-study
 ```
+
+In season and evaluation prompts, each player's `id` is a short squad number.
+The simulator assigns numbers in roster order. These are simulated numbers,
+which may differ from official shirts. Offers and call-ups get new numbers.
+A signing keeps the number shown on the market. Use these same numbers in
+the lineup, on the bench and in substitutions. Match events mark opposing
+players with `opp`. The Python league API and replay journals retain the
+original IDs so existing results remain reproducible.
 
 Add `--roster 2026-27` to a season or evaluation, including Codex runs.
 For example, this uses your signed-in Codex allowance for a two-week check.
@@ -146,7 +154,56 @@ selects by rating, holds and skips recruitment. Both scripts see only public
 observations. In touchline studies each snapshot gets one response reused
 across seeds, compared to holding, with adaptive decisions thereafter.
 
-### Optional OpenAI-compatible client
+## Compare models with OpenRouter
+
+Give each model the same club, roster, seed and schedule in its own simulation.
+Each plays against scripted opponents and gets a paired adaptive baseline.
+The models play separate seasons. A two-match smoke test checks the setup.
+Only eligible 38-match seasons earn a score.
+
+**These commands spend OpenRouter credits.** Set a [key credit limit](https://openrouter.ai/docs/api_reference/limits)
+first and supply `OPENROUTER_API_KEY` through your environment. Keep keys out
+of command arguments and results. Replace the example IDs with text models
+that support JSON output. The example shares a $1 local limit across both.
+
+```sh
+python3 -m prem evaluate --manager openrouter \
+  --model provider/model-a --model provider/model-b \
+  --club CHE --roster 2026-27 --seed 1 --preset smoke \
+  --max-cost-usd 1 --root runs/chelsea-smoke
+```
+
+Open `runs/chelsea-smoke/comparison.md` for points, position, model usage
+and links to each paired report. Pass a model's report directory to
+`python3 -m prem view` to generate its replay. With a single `--model` the
+report is directly under `--root`. The same manager works with `season`
+and `touchline` for one model at a time, and with [Harbor](harbor_prem/README.md#use-openrouter).
+
+### How spending works
+
+- `--max-cost-usd` is required. The local ledger counts all models, attempts
+  and corrections under the same `--root`. Use a fresh folder for a new
+  experiment. The existing `--budget` controls football transfers.
+- The runner sets [provider price ceilings](https://openrouter.ai/docs/guides/routing/provider-selection)
+  of $1 per million input tokens and $4 per million output tokens by default.
+  Set `--input-price-limit` and `--output-price-limit` to change them. Per-request
+  fees and provider fallback are disabled. Requests stop if no route qualifies.
+- Before each request the runner reserves one input token per serialized
+  message byte plus 1,024 tokens of overhead and up to 800 output tokens.
+  It reconciles this estimate against [reported usage](https://openrouter.ai/docs/guides/guides/usage-accounting).
+  Tokenization and final charges can vary. The local check can stop early
+  or underestimate a charge, so keep the provider-side limit in place.
+- A timeout or unknown charge retains the reservation. Provider failures
+  and budget stops end the run without inventing a manager decision.
+  For `season` or `evaluate`, repeat the original command with `--resume`
+  and the same folder, models and rates. Raise the total limit only if
+  intended. The ledger in `openrouter.sqlite3` carries prior charges forward.
+- `openrouter-usage.json` lists each request, time in milliseconds, tokens,
+  reported USD costs, outstanding reservations and totals by match and model.
+  In individual attempts, `reserved` is the original estimate. In totals it
+  includes only unresolved attempts. Keep this file with the run for review.
+
+## Optional OpenAI-compatible client
 
 `fake` uses the same adapter offline, returning scripted choices with zero
 tokens and cost. Run the fake test before connecting a local Chat Completions

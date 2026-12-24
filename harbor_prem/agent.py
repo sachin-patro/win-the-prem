@@ -1,7 +1,8 @@
-"""Host-side Harbor agents. Credentials stay with the local Codex CLI."""
+"""Host-side Harbor agents. Keep model credentials out of the task."""
 
 import asyncio
 import json
+import os
 import shlex
 
 from harbor.agents.base import BaseAgent
@@ -10,6 +11,7 @@ from prem.brief import REFERENCES, WORKSPACE
 from prem.codex import Codex
 from prem.football import Invalid
 from prem.model import Model
+from prem.openrouter import Budget, OpenRouter
 from prem.runner import encode
 
 
@@ -59,3 +61,25 @@ class SubscriptionAgent(OfflineAgent):
 
     async def setup(self, environment):
         self.manager = Codex(self.model_name)
+
+
+class OpenRouterAgent(OfflineAgent):
+    @staticmethod
+    def name():
+        return "prem-openrouter"
+
+    async def setup(self, environment):
+        config = json.loads(os.environ["PREM_OPENROUTER_CONFIG"])
+        model = config.pop("model")
+        self.manager = OpenRouter(model, Budget(**config), "harbor")
+
+    async def run(self, instruction, environment, context):
+        try:
+            await super().run(instruction, environment, context)
+        finally:
+            self.manager.budget.export()
+            usage = self.manager.usage
+            context.metadata = dict(usage, model=self.manager.metadata["model"])
+            context.n_input_tokens = usage["prompt_tokens"]
+            context.n_output_tokens = usage["completion_tokens"]
+            context.cost_usd = usage["cost"]
