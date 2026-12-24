@@ -108,6 +108,7 @@ home and 1 for away. Entry counts use the defending side's perspective.
 | thin | 38 | Managed club starts with 16 players |
 | congested | 38 | All teams recover 21 before weeks 31–36 |
 | smoke | 2 | Tool checks only |
+| single | 1 | Opening match only, unscored |
 
 Use `--preset`, `--club`, `--depth` (15–30), `--budget` (£m), `--noisy`
 or `--injury` (a regular misses weeks 20–23). The default `--control full`
@@ -144,7 +145,11 @@ Each assigned decision allows **ten attempts total**. The first legal
 submission takes effect immediately, even if it is a poor tactical choice.
 After a rejection, the observation stays fixed. The next request contains
 `correction.attempt`, `max_attempts`, the previous action in the same squad
-numbers and the validation error. Malformed responses include a bounded
+numbers and the validation error. Formation errors show the proposed XI
+grouped by position, with squad numbers, names where available and the
+required counts. This includes the effect of proposed substitutions.
+Unavailable selections identify the player and whether they were in the
+XI or on the bench. Malformed responses include a bounded
 excerpt of the previous response instead. Each retry uses the same spending
 checks as the initial request.
 
@@ -178,7 +183,7 @@ across seeds, compared to holding, with adaptive decisions thereafter.
 
 Give each model the same club, roster, seed and schedule in its own simulation.
 Each plays against scripted opponents and gets a paired adaptive baseline.
-The models play separate seasons. A two-match smoke test checks the setup.
+Use `--preset single` for one match or `--preset smoke` for two matches.
 Only completed 38-match pairs with assigned decisions earn a score.
 
 **These commands spend OpenRouter credits.** Set a [key credit limit](https://openrouter.ai/docs/api_reference/limits)

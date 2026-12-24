@@ -29,6 +29,8 @@ class ManagerCliTests(unittest.TestCase):
                 self.requests.append(payload)
                 obs = payload["observation"]
                 reply = self.responses.pop(0) if self.responses else "legal"
+                if callable(reply):
+                    reply = reply(obs)
                 if reply == "outage":
                     handler.send_error(503)
                     return
@@ -94,7 +96,7 @@ class ManagerCliTests(unittest.TestCase):
         )
         self.assertEqual(p.returncode, code, p.stderr + p.stdout)
 
-    def evaluate(self, *extra, code=0):
+    def evaluate(self, *extra, code=0, preset="smoke"):
         self.cli(
             "evaluate",
             "--manager",
@@ -104,7 +106,7 @@ class ManagerCliTests(unittest.TestCase):
             "--club",
             "CHE",
             "--preset",
-            "smoke",
+            preset,
             "--roster",
             "2026-27",
             "--root",
@@ -141,6 +143,81 @@ class ManagerCliTests(unittest.TestCase):
         )
         self.assertEqual(report.read_bytes(), original)
         self.assertFalse(self.requests)
+
+    def test_corrections_identify_lineup_roles_and_unsigned_reserves(self):
+        # Four forwards for a 4-3-3, then an unsigned market player on the bench.
+        plan = dict(
+            week=1,
+            formation="4-3-3",
+            press="balanced",
+            route="wide",
+            cover="balanced",
+            outlet=False,
+            sign=34,
+            xi=[2, 7, 13, 14, 12, 5, 8, 3, 6, 11, 34],
+            bench=[18],
+        )
+        fixed = dict(plan, xi=[2, 7, 13, 14, 12, 5, 18, 3, 6, 11, 34], bench=[8])
+        self.responses = [
+            {"action": plan},
+            {"action": dict(fixed, bench=[8, 30])},
+            {"action": fixed},
+        ]
+        result = self.evaluate("--control", "full")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["invalid"], 2)
+        start, shape, reserve = self.requests[:3]
+        self.assertEqual(start["observation"], shape["observation"])
+        self.assertEqual(start["observation"], reserve["observation"])
+        error = shape["correction"]["error"]
+        self.assertEqual(shape["correction"]["previous_action"], plan)
+        self.assertIn("M (2/3) #5 Morgan Rogers, #3 Cole Palmer", error)
+        self.assertIn("F (4/3) #8 Pedro Neto", error)
+        self.assertIn("#34 Hamza Reid", error)
+        self.assertEqual(error.count("#"), 11)
+        self.assertNotRegex(error, r"P[0-9]{4,}")
+        self.assertIn("bench #30 Diego Reid (unsigned)", reserve["correction"]["error"])
+        row = next(lines(self.folder / "decisions.jsonl"))
+        self.assertEqual(row["errors"][0]["error"], error)
+        self.assertEqual(row["attempts"], 3)
+        self.assertIsNone(self.requests[3]["correction"])
+        self.cli("replay", str(self.folder))
+
+    def test_live_formation_feedback_uses_proposed_subs_with_ten_players(self):
+        def swap(obs):
+            return {"action": dict(stop=obs["stop"], subs=[[15, 8]])}
+
+        self.responses = [lambda obs: {"action": scripted(obs)}, swap]
+        result = self.evaluate("--control", "full")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["invalid"], 1)
+        before, retry = self.requests[1:3]
+        self.assertEqual(before["observation"], retry["observation"])
+        error = retry["correction"]["error"]
+        self.assertIn("F (3/2)", error)
+        self.assertIn("#8 Pedro Neto", error)
+        self.assertNotIn("#15 ", error)
+        self.assertNotIn("#4 Reece James", error)
+        self.assertIn("Vacancies", error)
+        self.assertEqual(error.count("#"), 10)
+        self.assertIsNone(self.requests[3]["correction"])
+        self.cli("replay", str(self.folder))
+
+    def test_single_match_stops_before_a_second_kickoff_and_replays_unscored(self):
+        result = self.evaluate("--control", "full", preset="single")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["record"]["p"], 1)
+        self.assertIsNone(self.pair["delta"])
+        self.assertGreater(len(self.requests), 1)
+        self.assertEqual(self.requests[0]["observation"]["phase"], "prematch")
+        for payload in self.requests[1:]:
+            self.assertEqual(payload["observation"]["fixture"], "01-CHE-FUL")
+        for side in ("candidate", "baseline"):
+            folder = self.root / self.pair[side]
+            self.assertEqual(len(list(lines(folder / "matches.jsonl"))), 1)
+            self.cli("replay", str(folder))
+        self.cli("view", str(self.root))
+        self.assertTrue((self.root / "replay.html").is_file())
 
     def test_tenth_attempt_then_new_decision(self):
         self.responses = ["bad JSON", {"wrong": "wrapper"}] + [

@@ -85,6 +85,32 @@ class NumberTests(unittest.TestCase):
         self.assertTrue(all(i.isdigit() for i in retry["previous_action"]["xi"]))
         self.assertNotRegex(json.dumps(retry), r"P[0-9]{4,}")
 
+    def test_unavailable_starter_and_reserve_are_named(self):
+        league = League(Scenario(club="CHE", roster="2026-27"))
+        squad = league.squads["CHE"]
+        for p in squad.values():
+            if p["name"] in ("Reece James", "Cole Palmer"):
+                p["out"] = 1
+        errors = []
+
+        def manager(view, correction):
+            plan = scripted(view)
+            if not correction:
+                plan["xi"][1] = 4
+                plan["bench"][0] = "3"
+            return plan
+
+        decide(
+            league.observe(),
+            manager,
+            league.submit_matchweek,
+            SquadNumbers(),
+            errors=errors,
+        )
+        self.assertEqual(len(errors), 1)
+        self.assertIn("xi #4 Reece James (out=1)", errors[0]["error"])
+        self.assertIn("bench #3 Cole Palmer (out=1)", errors[0]["error"])
+
     def test_resumed_prompts_and_replay(self):
         sc = Scenario(club="CHE", roster="2026-27", preset="smoke")
 

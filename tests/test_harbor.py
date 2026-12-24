@@ -124,9 +124,13 @@ class HarborTests(unittest.TestCase):
                 try:
                     start = play()
                     self.assertNotIn("seed", encode(start))
-                    bad = dict(turn=1, action={})
+                    plan = scripted(start["observation"])
+                    bad = dict(turn=1, action=dict(plan, formation="4-3-3"))
                     retry = play(bad)
-                    self.assertTrue(retry["correction"])
+                    error = retry["correction"]["error"]
+                    self.assertIn("M (4/3)", error)
+                    self.assertIn("#3 Cole Palmer", error)
+                    self.assertNotIn("P244851", error)
                     self.assertEqual(start["observation"], retry["observation"])
                     with self.assertRaises(HTTPError) as stale:
                         play(bad)

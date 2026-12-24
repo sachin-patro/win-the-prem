@@ -30,7 +30,10 @@ def assignment(sc):
     return (
         BRIEF.replace("{{club}}", sc.clubs[sc.club][0])
         .replace("{{roster}}", roster)
-        .replace("{{matches}}", str(sc.weeks))
+        .replace(
+            "{{matches}} matches",
+            "one match" if sc.weeks == 1 else f"{sc.weeks} matches",
+        )
     )
 
 

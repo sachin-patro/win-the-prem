@@ -9,7 +9,7 @@ class Manager:
     def __init__(self, label, exchange):
         self.metadata = {
             "model": label,
-            "protocol": "harbor-v2",
+            "protocol": "harbor-v2.1",
             "player_ids": PLAYER_IDS,
         }
         self.exchange = exchange
