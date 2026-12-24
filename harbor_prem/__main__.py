@@ -109,6 +109,10 @@ def main():
         if args.agent == "nop":
             print("No submission, as expected.")
             return
+        study = reward.parent / "study"
+        if (study / "report.json").exists():
+            reason = read(study / "report.json")["pairs"][0]["exclusion"]
+            raise SystemExit(f"Ineligible trial. {reason} See {study / 'report.md'}")
         raise SystemExit(f"Verifier rejected the run. See {reward.parent}")
     print("Replay", reward.parent / "study/replay.html")
 

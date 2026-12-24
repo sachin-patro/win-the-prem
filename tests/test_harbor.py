@@ -12,8 +12,7 @@ from urllib.request import urlopen
 
 from harbor_prem.__main__ import build, main
 from harbor_prem.episode import create_server
-from harbor_prem.verify import verify
-from prem.football import Invalid
+from harbor_prem.verify import BadJournal, verify
 from prem.league import Scenario
 from prem.runner import encode, read, scripted
 
@@ -107,7 +106,8 @@ class HarborTests(unittest.TestCase):
                     server.shutdown()
                     thread.join()
             output = root / "study"
-            self.assertEqual(verify(settings, source, output), {"completed": 1})
+            # One fallback among two weeks of decisions exceeds the 5% allowance.
+            self.assertEqual(verify(settings, source, output), {"completed": 0})
             report = read(output / "report.json")
             self.assertIsNone(report["pairs"][0]["delta"])
             self.assertTrue((output / "replay.html").is_file())
@@ -115,7 +115,7 @@ class HarborTests(unittest.TestCase):
             original = result.read_bytes()
             self.assertEqual(read(result)["fallbacks"], 1)
             result.write_text("{}")
-            with self.assertRaisesRegex(Invalid, "Replay mismatch"):
+            with self.assertRaisesRegex(BadJournal, "Replay mismatch"):
                 verify(settings, source, root / "forged")
             result.write_bytes(original)
             journal = source / "attempts.jsonl"

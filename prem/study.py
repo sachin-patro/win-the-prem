@@ -11,6 +11,25 @@ from .model import Model
 from .runner import ProviderFailure, decide, read, run, save
 from .scenarios import SIGNALS, branch, load
 
+MIN_DECISION_PERCENT = 95
+
+
+def decision_coverage(result, control):
+    """Count assigned decisions, never attempts or deliberately delegated stops."""
+    if control == "scripted":
+        assigned = 0
+    elif control == "prematch":
+        assigned = result["record"]["p"]
+    else:
+        assigned = result["decisions"]
+    accepted = assigned - result["fallbacks"]
+    return dict(
+        assigned=assigned,
+        accepted=accepted,
+        minimum_percent=MIN_DECISION_PERCENT,
+        passed=assigned > 0 and 100 * accepted >= MIN_DECISION_PERCENT * assigned,
+    )
+
 
 def interval(groups):
     # Resample complete seed clusters to preserve cross-club dependence.
@@ -57,8 +76,18 @@ def paired(root, pairs):
             "Result does not match manifest",
         )
         delta = None
+        coverage = decision_coverage(c, sc["control"])
+        exclusion = None
+        if c["complete"] and not coverage["passed"]:
+            exclusion = (
+                f"Only {coverage['accepted']} of {coverage['assigned']} assigned decisions "
+                f"were accepted. At least {MIN_DECISION_PERCENT}% are required."
+                if coverage["assigned"]
+                else "No decisions were assigned to the candidate."
+            )
         if (
-            c["complete"]
+            coverage["passed"]
+            and c["complete"]
             and d["complete"]
             and a["weeks"] == c["record"]["p"] == d["record"]["p"] == 38
         ):
@@ -71,6 +100,8 @@ def paired(root, pairs):
                 candidate=candidate,
                 baseline=baseline,
                 delta=delta,
+                coverage=coverage,
+                exclusion=exclusion,
             )
         )
     values = [v for group in groups.values() for v in group]
@@ -96,6 +127,8 @@ def report(root, pairs):
                 "",
             ]
         )
+        if pair["exclusion"]:
+            details.extend(["**Ineligible.** " + pair["exclusion"], ""])
         for label in ("candidate", "baseline"):
             folder = pair[label]
             r = read(root / folder / "result.json")
