@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 from tempfile import mkdtemp
 
+from prem.brief import DOCS, REFERENCES, assignment
 from prem.league import PRESETS, Scenario
 from prem.runner import read, save
 
@@ -17,6 +18,12 @@ HARBOR = ["uvx", "--from", "harbor==0.31.0", "harbor"]
 def build(root, scenario, label):
     task = root / "win-the-prem"
     shutil.copytree(HERE / "task", task, ignore=shutil.ignore_patterns("__pycache__"))
+    instruction = task / "instruction.md"
+    instruction.write_text(
+        instruction.read_text().replace("{{assignment}}", assignment(scenario))
+    )
+    for name in REFERENCES:
+        shutil.copy(DOCS / name, task / "environment")
     for dest, main in (("environment", "episode.py"), ("tests", "verify.py")):
         folder = task / dest
         shutil.copytree(

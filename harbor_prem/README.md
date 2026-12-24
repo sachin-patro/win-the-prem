@@ -52,6 +52,20 @@ needs an external model should call it from the host. The supplied host
 agents require this checkout on the Python import path, which the launcher
 sets automatically.
 
+## Edit the manager brief
+
+[BRIEF.md](../prem/manager_docs/BRIEF.md) is the shared assignment template.
+The generator fills in the club, roster and match count. Edit the football
+rules in [RULES.md](../prem/manager_docs/RULES.md), the action contract in
+[ACTIONS.md](../prem/manager_docs/ACTIONS.md), and field definitions in
+[GLOSSARY.md](../prem/manager_docs/GLOSSARY.md). Build a new task after edits.
+
+The Harbor shell instructions live in [instruction.md](task/instruction.md).
+The host agent takes the assignment above the workspace heading and reads
+the reference files from that task. Local model runs use the same materials.
+Both structured adapters request one JSON reply per decision. The shell
+agent sees the commands for interacting with the workspace instead.
+
 ## Use a ChatGPT subscription
 
 Install Codex CLI and sign in on the host using `codex login`. Check that

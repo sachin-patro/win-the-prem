@@ -6,6 +6,7 @@ import shlex
 
 from harbor.agents.base import BaseAgent
 
+from prem.brief import REFERENCES, WORKSPACE
 from prem.codex import Codex
 from prem.football import Invalid
 from prem.model import Model
@@ -24,6 +25,13 @@ class OfflineAgent(BaseAgent):
         self.manager = Model()
 
     async def run(self, instruction, environment, context):
+        # Read the exported task's materials, even if the host checkout changed.
+        docs = await environment.exec(
+            command=shlex.join(["cat", *REFERENCES]), timeout_sec=15
+        )
+        if docs.return_code:
+            raise RuntimeError("Missing manager reference documents")
+        self.manager.set_task(instruction.partition(WORKSPACE)[0], docs.stdout)
         command = "python play.py"
         while True:
             result = await environment.exec(command=command, timeout_sec=45)

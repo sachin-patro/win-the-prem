@@ -24,6 +24,10 @@ class CodexTests(unittest.TestCase):
             self.assertIn("example-model", args)
             self.assertIn("--ignore-user-config", args)
             self.assertIn("--ephemeral", args)
+            self.assertIn("Manage Fulham", opts["input"])
+            self.assertIn("over 2 matches", opts["input"])
+            self.assertIn("include only `stop` and `hold`", opts["input"])
+            self.assertNotIn("python play.py", opts["input"])
             payload = json.loads(opts["input"].split("\n\n")[-1])
             obs = payload["observation"]
             self.assertNotIn("seed", obs)
