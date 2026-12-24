@@ -16,7 +16,7 @@ python3 -m harbor_prem
 This runs a two-match Chelsea smoke test with Harbor's oracle. Here the oracle
 is a reference script that picks a strong available lineup and holds its
 plan. It has no knowledge of future results. The default roster is 2026/27
-and the default seed is 1. Smoke tests only measure eligible completion.
+and the default seed is 1. Smoke tests only measure completion.
 
 For a complete scored season, run
 
@@ -78,7 +78,7 @@ python3 -m harbor_prem --agent codex --club CHE --preset smoke
 
 Use `--model MODEL_ID` to choose a model available to your Codex account.
 Omit the flag to keep the Codex default. Use `--preset standard` for all 38
-matches, which can require 152–228 decisions plus up to one correction per
+matches, which can require 152–228 decisions with up to ten attempts per
 decision. Harbor starts a fresh trial each time. Use the regular local runner
 if you need to resume a partially completed season.
 
@@ -123,12 +123,16 @@ The verifier runs with Docker networking disabled. It uses its own copy of
 the scenario and engine, applies the recorded attempts including invalid
 submissions, and compares the manifest, decisions, match events and final
 result byte for byte. It then plays the adaptive baseline on the same seed.
-At least 95% of assigned decisions must be accepted on the first attempt or
-after one correction. This provisional cutoff also applies to smoke tests,
-where even one fallback exceeds the allowance. A season below the cutoff
-remains available for inspection, with the reason in the report and viewer.
-Harbor returns `completed: 0` and omits the points metric. The local
-report separately tracks whether the simulator finished the season.
+The same protocol applies to smoke tests and full seasons. A manager has
+ten total attempts per decision. On rejection the match stays paused,
+and the next turn includes the latest attempt and validation feedback.
+The first legal choice advances play. Ten rejections end the episode
+without a scripted takeover. The verifier checks the ten submissions and
+unfinished decision, returns `completed: 0`, and omits the points metric.
+The report records the stop, attempts, first-try validity and usage.
+A completed trial has an HTML replay. An exhausted trial has a diagnostic
+report and no completed replay. Provider failures stop the host agent
+separately from decision rejections.
 
 An empty or broken attempt journal or a replay mismatch gets no credit.
 Missing infrastructure files and unexpected verifier errors fail the trial

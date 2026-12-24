@@ -64,6 +64,27 @@ class NumberTests(unittest.TestCase):
         self.assertEqual(seen[0], seen[1])
         self.assertEqual(result, scripted(obs))
 
+    def test_kickoff_retry_explains_the_role_mismatch_in_public_numbers(self):
+        league = League(Scenario(club="CHE", roster="2026-27", control="prematch"))
+        original = league.observe()
+        calls = []
+
+        def manager(view, correction):
+            calls.append(correction)
+            self.assertEqual(league.observe(), original)
+            plan = scripted(view)
+            if not correction:
+                plan["formation"] = "4-4-2" if plan["formation"] != "4-4-2" else "4-3-3"
+            return plan
+
+        decide(original, manager, league.submit_matchweek, SquadNumbers())
+        self.assertEqual(len(calls), 2)
+        retry = calls[-1]
+        self.assertIn("Selected 1 G", retry["error"])
+        self.assertIn("requires 1 G", retry["error"])
+        self.assertTrue(all(i.isdigit() for i in retry["previous_action"]["xi"]))
+        self.assertNotRegex(json.dumps(retry), r"P[0-9]{4,}")
+
     def test_resumed_prompts_and_replay(self):
         sc = Scenario(club="CHE", roster="2026-27", preset="smoke")
 

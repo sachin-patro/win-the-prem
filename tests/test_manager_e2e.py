@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from zipfile import ZipFile
 
 from prem.runner import encode, lines, read, scripted
 
@@ -116,6 +117,30 @@ class ManagerCliTests(unittest.TestCase):
         self.pair = report["pairs"][0]
         self.folder = self.root / self.pair["candidate"]
         return read(self.folder / "result.json")
+
+    def test_archived_run_replays_but_cannot_be_rescored_on_resume(self):
+        with ZipFile(
+            Path(__file__).resolve().parents[1] / "results/example.zip"
+        ) as archive:
+            archive.extractall(self.root)
+        root = self.root / "paired"
+        report = root / "report.json"
+        original = report.read_bytes()
+        candidate = root / read(report)["pairs"][0]["candidate"]
+        self.cli("replay", str(candidate))
+        self.cli(
+            "evaluate",
+            "--manager",
+            "model",
+            "--model",
+            "test",
+            "--root",
+            str(root),
+            "--resume",
+            code=2,
+        )
+        self.assertEqual(report.read_bytes(), original)
+        self.assertFalse(self.requests)
 
     def test_tenth_attempt_then_new_decision(self):
         self.responses = ["bad JSON", {"wrong": "wrapper"}] + [
