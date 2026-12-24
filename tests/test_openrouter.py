@@ -207,6 +207,61 @@ class OpenRouterTests(unittest.TestCase):
             self.assertEqual(post.call_count, 1)
             self.assertEqual(agent.usage["cost"], 0.0001)
 
+    def test_cli_budget_stop_and_resume_on_the_tenth_attempt(self):
+        args = (
+            "evaluate",
+            "--manager",
+            "openrouter",
+            "--model",
+            MODEL,
+            "--preset",
+            "smoke",
+            "--control",
+            "prematch",
+            "--input-price-limit",
+            "0",
+        )
+        sent = []
+
+        def reply(body):
+            payload = json.loads(body["messages"][-1]["content"])
+            sent.append(payload)
+            data = respond(body)
+            if len(sent) < 10:
+                data["choices"][0]["message"]["content"] = json.dumps(
+                    {"action": {"week": 1}, "note": "Remember fitness."}
+                )
+            return data
+
+        with patch("prem.openrouter.post", side_effect=reply):
+            # Nine charges plus a $0.0032 reservation would exceed this cap.
+            with self.assertRaises(SystemExit):
+                self.cli(*args, "--max-cost-usd", "0.00405")
+            self.assertEqual(len(sent), 9)
+            root = self.root / read(self.root / "report.json")["pairs"][0]["candidate"]
+            stopped = read(root / "result.json")
+            self.assertEqual(stopped["failure_type"], "provider")
+            self.assertIn("budget stop", stopped["failure"])
+            self.assertEqual(
+                (stopped["attempts"], stopped["invalid"], stopped["decisions"]),
+                (9, 9, 0),
+            )
+            self.assertEqual(stopped["cost"], 0.0009)
+            self.cli(*args, "--max-cost-usd", "0.005", "--resume")
+        self.assertEqual(sent[9]["note"], "Remember fitness.")
+        self.assertEqual(sent[9]["correction"]["attempt"], 10)
+        self.assertEqual(sent[9]["correction"]["previous_action"], {"week": 1})
+        self.assertIsNone(sent[10]["correction"])
+        self.assertEqual(len(sent), 11)
+        self.assertFalse((root / "pending.json").exists())
+        final = read(root / "result.json")
+        self.assertTrue(final["complete"])
+        self.assertEqual(final["first_attempt_validity"], 0.5)
+        self.assertEqual(final["corrections"], 9)
+        self.assertEqual(final["cost"], 0.0011)
+        self.assertEqual(self.usage()["totals"]["cost"], final["cost"])
+        self.assertTrue(replay(root).done)
+
     def test_unknown_and_excess_charges(self):
         for i, response in enumerate(
             [TimeoutError(KEY), {}, {"cost": -1}, dict(USAGE, cost=1), {"cost": 0.001}]

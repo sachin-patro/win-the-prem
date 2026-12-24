@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from .brief import BRIEF, REPLY, assignment, model_prompt, references
-from .football import Invalid, require
+from .decisions import InvalidReply
+from .football import require
 from .numbers import PLAYER_IDS
 from .runner import ProviderFailure, encode, scripted
 
@@ -43,7 +44,7 @@ class Model:
             model=model,
             player_ids=PLAYER_IDS,
             prompt=model_prompt(BRIEF, references(), self.reply),
-            context="one observation + last note",
+            context="one observation + last note + most recent rejection",
             max_note=400,
             max_tokens=800,
             tools=0,
@@ -127,14 +128,16 @@ class Model:
             output = json.loads(raw)
             encode(output)
         except (TypeError, ValueError, RecursionError) as exc:
-            raise Invalid(
-                "Return a valid JSON object containing action and optional note"
+            raise InvalidReply(
+                "Return a valid JSON object containing action and optional note", raw
             ) from exc
-        require(
-            isinstance(output, dict) and "action" in output,
-            'Missing top-level "action". Put the full decision inside "action" with "note" alongside it.',
-        )
+        if not isinstance(output, dict) or "action" not in output:
+            raise InvalidReply(
+                'Missing top-level "action". Put the full decision inside "action" with "note" alongside it.',
+                raw,
+            )
         note = output.get("note", "")
-        require(type(note) is str, "Expected a string note")
+        if not isinstance(note, str):
+            raise InvalidReply("Expected a string note", raw)
         self.note = note[:400]
         return output["action"]

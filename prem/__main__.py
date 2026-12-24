@@ -3,6 +3,7 @@
 import argparse
 import json
 
+from .decisions import MAX_ATTEMPTS
 from .football import Invalid, hold, touchline
 from .league import CONTROLS, PRESETS, Scenario
 from .match import advance, observe, score
@@ -46,7 +47,7 @@ def play(args):
             break
         obs = observe(m)
         default = touchline(obs)
-        for _ in range(2):
+        for _ in range(MAX_ATTEMPTS):
             try:
                 action = default if args.auto else human(obs, default)
                 advance(m, action)
@@ -54,8 +55,7 @@ def play(args):
             except Invalid as e:
                 print(e)
         else:
-            print("Using scripted fallback", default)
-            advance(m, default)
+            raise SystemExit("Incomplete match. No legal choice after ten attempts.")
     home, away = score(m)
     print(f"FT FUL {home} – {away} BRE")
 
@@ -280,6 +280,9 @@ def main():
             args, enabled, args.models if hasattr(args, "models") else [args.model]
         )
         if limits:
+            from .study import check_protocol
+
+            check_protocol(args.root)
             args.ledger = Budget(
                 args.root, **limits, resume=getattr(args, "resume", False)
             )
@@ -290,7 +293,7 @@ def main():
         if args.ledger:
             args.ledger.export()
             print(args.root + "/openrouter-usage.json")
-    if enabled and not completed:
+    if completed is False:
         raise SystemExit(1)
 
 

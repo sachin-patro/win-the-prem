@@ -15,10 +15,11 @@ def require(ok, message):
 
 
 def fields(obj, needed, optional=()):
-    require(
-        type(obj) is dict and set(needed) <= obj.keys() <= set(needed) | set(optional),
-        f"Required {list(needed)}, optional {list(optional)}",
-    )
+    require(type(obj) is dict, "Expected an action object")
+    missing = sorted(set(needed) - obj.keys())
+    extra = sorted(obj.keys() - set(needed) - set(optional))
+    if missing or extra:
+        raise Invalid(f"Missing fields {missing}. Unsupported fields {extra}.")
 
 
 def ids(items):

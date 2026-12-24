@@ -10,5 +10,7 @@
   at one stop use one window. Half-time substitutions use no window.
 - A player listed in `forced` can be replaced at this stop. Leaving them
   unreplaced leaves a vacancy. A dismissed player cannot be replaced.
-- A rejected action leaves play paused for one correction. After a second
-  rejection, the simulation makes that decision and play continues.
+- Each decision allows ten submissions in total. If rejected, you receive
+  the latest attempt and validation error. Submit a complete revised action
+  from the same observation. The first legal choice advances play.
+  Ten rejections end the episode incomplete and unscored.

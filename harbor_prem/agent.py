@@ -9,6 +9,7 @@ from harbor.agents.base import BaseAgent
 
 from prem.brief import REFERENCES, WORKSPACE
 from prem.codex import Codex
+from prem.decisions import InvalidReply
 from prem.football import Invalid
 from prem.model import Model
 from prem.openrouter import Budget, OpenRouter
@@ -47,8 +48,10 @@ class OfflineAgent(BaseAgent):
                 packet["action"] = await asyncio.to_thread(
                     self.manager, view["observation"], view["correction"]
                 )
-            except Invalid:
-                packet["invalid"] = True
+            except Invalid as exc:
+                packet.update(invalid=True, error=str(exc))
+                if isinstance(exc, InvalidReply):
+                    packet["response"] = exc.response
             context.metadata = dict(self.manager.usage)
             packet.update(note=self.manager.note, **self.manager.usage)
             command = "python play.py " + shlex.quote(encode(packet))

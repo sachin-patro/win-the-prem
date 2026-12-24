@@ -18,6 +18,8 @@ Example before kickoff
 Example at a touchline stop
 {"action":{"stop":"01-CHE-FUL@45","hold":true},"note":""}
 
+On a retry, read `correction.error` and revise `correction.previous_action`
+(or `previous_response` for a malformed reply). Send the whole decision again.
 Use only the supplied observation, previous note and any correction. No tools."""
 
 

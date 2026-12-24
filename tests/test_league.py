@@ -117,7 +117,8 @@ class LeagueTests(unittest.TestCase):
                 lambda o, e: {},
                 root,
             )
-            self.assertEqual((bad["invalid"], bad["fallbacks"]), (4, 2))
+            self.assertFalse(bad["complete"])
+            self.assertEqual((bad["invalid"], bad["decisions"]), (10, 0))
 
     def test_torn_journal(self):
         with TemporaryDirectory() as root:

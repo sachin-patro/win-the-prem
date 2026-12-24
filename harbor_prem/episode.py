@@ -33,7 +33,12 @@ def create_server(settings, root, address):
                 Manager(settings["label"], exchange),
                 root,
             )
-            views.put({"done": True} if result["complete"] else None)
+            if result["complete"]:
+                views.put({"done": True})
+            elif result["failure_type"] == "attempts_exhausted":
+                views.put(dict(done=True, completed=False, failure=result["failure"]))
+            else:
+                views.put(None)
         except Exception:
             views.put(None)
             raise

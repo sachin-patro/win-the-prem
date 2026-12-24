@@ -103,7 +103,7 @@ function about() {
         (
           r,
         ) => `<h3>${label(r)}</h3><p>${Object.hasOwn(intro, r.label) ? intro[r.label] : "Controls " + clubName(club) + " at each decision."}</p>
- ${r.result ? `<small>${r.result.decisions} decisions · ${r.result.invalid} invalid submissions · ${r.result.fallbacks} scripted fallbacks · ${r.result.calls} model calls</small>` : ""}`,
+ ${r.result ? `<small>${r.result.decisions} decisions · ${r.result.invalid} invalid submissions · ${r.result.attempts == null ? r.result.fallbacks + " historical fallbacks" : r.result.attempts + " attempts" + (r.result.assigned_decisions ? " · " + r.result.first_attempt_valid + "/" + r.result.assigned_decisions + " valid first try" : "")} · ${r.result.calls} model calls</small>` : ""}`,
       )
       .join("") +
     (s

@@ -1,12 +1,13 @@
 """Decision protocol and deterministic, append-only local runs."""
 
 import json
-from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 from statistics import mean
 
-from .football import Invalid, hold, opening, require, touchline
+from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
+from .decisions import scripted as scripted
+from .football import hold, opening, require
 from .league import SHORT, League, Scenario, standings
 from .numbers import PLAYER_IDS, SquadNumbers
 
@@ -31,20 +32,16 @@ def lines(path):
             yield json.loads(line)
 
 
-def scripted(obs):
-    return opening(obs) if obs["phase"] == "prematch" else touchline(obs)
-
-
 def strongest(obs, error):
     return opening(obs, strongest=True) if obs["phase"] == "prematch" else hold(obs)
 
 
-def manifest(sc, manager, metadata):
+def manifest(sc, manager, metadata, *, attempts=MAX_ATTEMPTS):
     info = dict(
         **sc.manifest(),
         manager=manager,
         controller=metadata,
-        attempts=2,
+        attempts=attempts,
         observations_per_turn=1,
     )
     digest = sha256(json.dumps(info, sort_keys=True).encode()).hexdigest()[:12]
@@ -55,25 +52,6 @@ def commit(league, obs, action):
     if obs["phase"] == "prematch":
         return league.submit_matchweek(action)
     return league.submit_touchline_action(action)
-
-
-def decide(obs, controller, accept, numbers=None):
-    """Validation has no side effects. Attempt accounting belongs to the runner."""
-    errors = []
-    if controller:
-        view = numbers.observe(obs) if numbers else obs
-        for _ in range(2):
-            choice = None
-            try:
-                choice = controller(
-                    deepcopy(view), errors[-1]["error"] if errors else None
-                )
-                action = numbers.decode(choice) if numbers else choice
-                return action, accept(action), errors, False
-            except Invalid as exc:
-                errors.append(dict(action=choice, error=str(exc)))
-    choice = scripted(obs)
-    return choice, accept(choice), errors, bool(errors)
 
 
 def recover_tail(path):
@@ -92,7 +70,9 @@ def replay(folder, verify=True):
     info = read(folder / "manifest.json")
     sc = Scenario(**info["settings"])
     require(
-        manifest(sc, info["manager"], info["controller"]) == info,
+        info["attempts"] in (2, MAX_ATTEMPTS)
+        and manifest(sc, info["manager"], info["controller"], attempts=info["attempts"])
+        == info,
         "Incompatible manifest",
     )
     league = League(sc)
@@ -126,7 +106,14 @@ def replay(folder, verify=True):
     return league
 
 
-def summary(league, info, rows, usage, failure):
+def summary(league, info, rows, usage, failure, failure_type, rejected):
+    assigned = [d for d in rows if d["source"] != "adaptive"]
+    metrics = diagnostics(
+        len(assigned),
+        sum(not d["errors"] for d in assigned),
+        sum(len(d["errors"]) for d in assigned) + len(rejected),
+        bool(rejected),
+    )
     table = standings(league.results, league.clubs)
     row = next(r for r in table if r["club"] == league.club)
     pre = [d["observation"] for d in rows if d["observation"]["phase"] == "prematch"]
@@ -143,8 +130,9 @@ def summary(league, info, rows, usage, failure):
         record=row,
         spend=league.sc.budget - league.budgets[league.club],
         signings=league.signings,
-        invalid=sum(len(d["errors"]) for d in rows),
-        fallbacks=sum(d["fallback"] for d in rows),
+        failure_type=failure_type,
+        pending_errors=rejected,
+        **metrics,
         decisions=len(rows),
         **usage,
         run_in_fitness=round(mean(fitness), 2) if fitness else None,
@@ -178,17 +166,28 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if hasattr(controller, "bind_run"):
         controller.bind_run(info["run"])
     folder = Path(root) / info["run"]
+    pending = folder / "pending.json"
+    rejected = []
     if resume:
         require(info == read(folder / "manifest.json"), "Incompatible run")
         league = replay(folder, verify=False)
         rows = list(lines(folder / "decisions.jsonl"))
+        last = read(folder / "result.json") if (folder / "result.json").exists() else {}
+        # If a process died between committing the choice and removing the
+        # checkpoint, the completed journal entry takes precedence.
+        state = read(pending) if pending.exists() else {}
+        if state and state["index"] == len(rows):
+            rejected = state["errors"]
+            if last.get("pending_errors") != rejected:
+                last = state["usage"]
+        elif last.get("decisions") == len(rows):
+            rejected = last.get("pending_errors", [])
+        elif rows:
+            last = rows[-1]["usage"]
         if hasattr(controller, "restore"):
-            controller.restore(
-                rows,
-                read(folder / "result.json")
-                if (folder / "result.json").exists()
-                else {},
-            )
+            controller.restore(rows, last)
+            if rejected and state:
+                controller.note = state["note"]
     else:
         folder.mkdir(exist_ok=False, parents=True)
         save(folder / "manifest.json", info)
@@ -202,7 +201,22 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
             if sc.control != "prematch" or row["observation"]["phase"] == "prematch":
                 numbers.observe(row["observation"])
     obs = league.observe()
-    failure = None
+    failure = failure_type = None
+
+    def checkpoint(errors):
+        save(
+            pending,
+            dict(
+                index=len(rows),
+                week=league.week,
+                stop=obs.get("stop"),
+                phase=obs["phase"],
+                errors=errors,
+                note=getattr(controller, "note", ""),
+                usage=getattr(controller, "usage", {}),
+            ),
+        )
+
     with (
         (folder / "decisions.jsonl").open("a") as journal,
         (folder / "matches.jsonl").open("a") as games,
@@ -210,38 +224,56 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
         try:
             while not league.done:
                 if limit is not None and len(rows) >= limit:
-                    failure = "paused"
+                    failure = failure_type = "paused"
                     break
                 week = league.week
                 policy = (
                     None if sc.control == "prematch" and league.current else controller
                 )
-                action, new, errors, fallback = decide(
-                    obs, policy, lambda a, state=obs: commit(league, state, a), numbers
+                action, new = decide(
+                    obs,
+                    policy,
+                    lambda a, state=obs: commit(league, state, a),
+                    numbers,
+                    errors=rejected,
+                    checkpoint=checkpoint,
                 )
                 item = dict(
                     week=week,
                     observation=obs,
                     action=action,
-                    errors=errors,
-                    fallback=fallback,
-                    source="adaptive" if not policy or fallback else manager,
+                    errors=rejected,
+                    attempts=len(rejected) + 1 if policy is not None else 0,
+                    first_attempt_valid=not rejected if policy is not None else None,
+                    source=manager if policy is not None else "adaptive",
                     note=getattr(controller, "note", ""),
                     usage=getattr(controller, "usage", {}).copy(),
                 )
                 journal.write(encode(item) + "\n")
                 journal.flush()
                 rows.append(item)
+                if rejected:
+                    pending.unlink(missing_ok=True)
+                rejected = []
                 if week != league.week:
                     print(encode(league.last_week), file=games, flush=True)
                 obs = new
+        except AttemptsExhausted as exc:
+            failure_type = "attempts_exhausted"
+            failure = str(exc)
         except (ProviderFailure, EOFError, KeyboardInterrupt) as exc:
+            failure_type = (
+                "provider" if isinstance(exc, ProviderFailure) else "interrupted"
+            )
             failure = f"{type(exc).__name__} {exc}"
-    if failure and failure.startswith("KeyboardInterrupt"):
+    if failure_type == "interrupted":
         league = replay(folder, verify=False)
         rows = list(lines(folder / "decisions.jsonl"))
+        if pending.exists() and read(pending)["index"] < len(rows):
+            rejected = []
+            pending.unlink()
     usage = dict(calls=0, tokens=0, cost=None)
     usage.update(getattr(controller, "usage", {}))
-    result = summary(league, info, rows, usage, failure)
+    result = summary(league, info, rows, usage, failure, failure_type, rejected)
     save(folder / "result.json", result)
     return result

@@ -94,8 +94,8 @@ signings and the table without invoking a manager.
 The Python interface is `prem.league.League(Scenario(...))`. Call `observe()`,
 then `submit_matchweek(plan)` or `submit_touchline_action(action)`. Each
 submission returns the next observation. Rejected actions raise
-`prem.football.Invalid` without moving time. The runner allows one correction
-then records a scripted fallback. Enter accepts the suggested JSON in human
+`prem.football.Invalid` without moving time. The runner keeps play paused while you
+correct a rejected submission, up to ten total attempts. Enter accepts the suggested JSON in human
 mode. At kickoff submit week, optional sign ID, xi, bench, formation
 (4-3-3, 4-4-2, 4-5-1), press (low/balanced/high), route (central/wide/direct),
 cover (left/center/right/balanced) and outlet (boolean). At a stop send its
@@ -138,13 +138,33 @@ ARS/FUL/IPS on 1–10, or `--panel held` on 1001–1010 only after freezing a
 comparison. Without a panel use `--seed` and `--club`. `calibrate` runs 70
 development seasons including the no-recruitment control. Allow about 400 MB.
 
-A manager must submit valid actions for at least **95% of its assigned
-decisions**. A successful correction counts as a valid decision. Only
-decisions taken over by the fallback count against the limit. With 180
-decisions, nine fallbacks are allowed and ten exclude the run. In
-`prematch` mode only kickoff decisions count. Fully delegated runs have no
-candidate score. Reports keep all completed seasons and explain exclusions.
-This provisional cutoff needs calibration against more live model runs.
+### What counts as a decision?
+
+Each assigned decision allows **ten attempts total**. The first legal
+submission takes effect immediately, even if it is a poor tactical choice.
+After a rejection, the observation stays fixed. The next request contains
+`correction.attempt`, `max_attempts`, the previous action in the same squad
+numbers and the validation error. Malformed responses include a bounded
+excerpt of the previous response instead. Each retry uses the same spending
+checks as the initial request.
+
+Ten rejections end the episode **incomplete and unscored**. No scripted
+coach takes over. Provider errors and budget stops are separate from
+rejected decisions. Resume after an interruption with `--resume` and the
+original settings. Saved rejections in `pending.json` still count toward
+the ten attempts. An exhausted episode stays closed. Use a fresh root for
+another run. Historical two-attempt runs keep their original reports and
+can still be replayed.
+
+A completed 38-match pair earns the points difference against the separate
+adaptive baseline. In `prematch` mode the manager is responsible only for
+the kickoff plan. Explicitly delegated stops are excluded from manager
+statistics, and fully scripted episodes have no candidate score. Reports
+show attempts, first-try validity, rejections and cost. For example, one
+legal first choice and one choice accepted on attempt ten produce 11
+attempts and 50% first-try validity. Both decisions count in full.
+The first-try rate uses decisions with at least one submission, including
+an unfinished decision if the manager already submitted an illegal action.
 
 The adaptive manager ranks available players by rating, fitness and form,
 selects an opening plan from the scout report, avoids high pressing when
@@ -159,7 +179,7 @@ across seeds, compared to holding, with adaptive decisions thereafter.
 Give each model the same club, roster, seed and schedule in its own simulation.
 Each plays against scripted opponents and gets a paired adaptive baseline.
 The models play separate seasons. A two-match smoke test checks the setup.
-Only eligible 38-match seasons earn a score.
+Only completed 38-match pairs with assigned decisions earn a score.
 
 **These commands spend OpenRouter credits.** Set a [key credit limit](https://openrouter.ai/docs/api_reference/limits)
 first and supply `OPENROUTER_API_KEY` through your environment. Keep keys out
@@ -215,8 +235,8 @@ PREM_BASE_URL=http://127.0.0.1:8000/v1 python3 -m prem evaluate --manager model 
 ```
 
 The adapter sends only the current public state, task prompt, a 400-character
-note and any validation error. It receives a JSON action with optional note.
-No external tools. One call per decision plus one correction, 800 output
+note and the latest rejection, if any. It receives a JSON action with optional note.
+No external tools. One call per attempt, up to ten per decision, 800 output
 tokens per call, 60s timeout. A season has 152 scheduled decisions and up
 to 76 extras. Provider failures stop the run and are recorded separately.
 Usage depends on the server returning total_tokens and optionally cost.
@@ -274,7 +294,7 @@ comparisons. `season --manager codex` runs a single unpaired season.
 The [non-interactive CLI](https://developers.openai.com/codex/noninteractive/)
 runs once per attempt, in an ephemeral read-only temporary directory with
 shell and web search disabled. Only the football prompt, current observation,
-short note, correction and response schema are supplied by the adapter. It
+short note, latest rejection and response schema are supplied by the adapter. It
 requires ChatGPT login and excludes API keys from the subprocess environment.
 It uses low reasoning effort, the CLI's output limits and a 120-second timeout.
 Subscription usage limits apply. Reported tokens include CLI overhead and

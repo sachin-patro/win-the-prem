@@ -133,7 +133,13 @@ class HarborTests(unittest.TestCase):
                     stale.exception.close()
                     self.assertEqual(stale.exception.code, 409)
                     self.assertEqual(play(), retry)
-                    view = play(dict(turn=2, action={}))
+                    for turn in range(2, 10):
+                        view = play(dict(turn=turn, action={"week": turn}))
+                        self.assertEqual(view["observation"], start["observation"])
+                        self.assertEqual(view["correction"]["attempt"], turn + 1)
+                        self.assertEqual(
+                            view["correction"]["previous_action"], {"week": turn}
+                        )
                     while not view["done"]:
                         view = play(
                             dict(
@@ -147,8 +153,8 @@ class HarborTests(unittest.TestCase):
                     server.shutdown()
                     thread.join()
             output = root / "study"
-            # One fallback among two weeks of decisions exceeds the 5% allowance.
-            self.assertEqual(verify(settings, source, output), {"completed": 0})
+            # A tenth-attempt submission is as legal as any other.
+            self.assertEqual(verify(settings, source, output), {"completed": 1})
             report = read(output / "report.json")
             self.assertIsNone(report["pairs"][0]["delta"])
             self.assertTrue((output / "replay.html").is_file())
@@ -156,7 +162,11 @@ class HarborTests(unittest.TestCase):
             self.assertEqual(read(result)["cost"], 0.001)
             self.assertEqual(read(result)["latency_ms"], 400)
             original = result.read_bytes()
-            self.assertEqual(read(result)["fallbacks"], 1)
+            self.assertEqual(read(result)["invalid"], 9)
+            self.assertEqual(
+                read(result)["first_attempt_valid"],
+                read(result)["assigned_decisions"] - 1,
+            )
             result.write_text("{}")
             with self.assertRaisesRegex(BadJournal, "Replay mismatch"):
                 verify(settings, source, root / "forged")

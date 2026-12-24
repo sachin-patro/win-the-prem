@@ -5,30 +5,34 @@ from pathlib import Path
 from random import Random
 from statistics import mean
 
+from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .football import hold, require
 from .match import observe, validate
 from .model import Model
 from .numbers import SquadNumbers
-from .runner import ProviderFailure, decide, read, run, save
+from .runner import ProviderFailure, read, run, save
 from .scenarios import SIGNALS, branch, load
 
-MIN_DECISION_PERCENT = 95
+
+def check_protocol(root):
+    # Do not overwrite a saved report (or start fresh paid calls on --resume)
+    # when the original run used a different decision policy.
+    root = Path(root)
+    if (root / "report.json").is_file():
+        saved = read(root / "report.json")
+        folder = saved["pairs"][0]["candidate"]
+        require(
+            read(root / folder / "manifest.json")["attempts"] == MAX_ATTEMPTS,
+            "Earlier decision rules. Use a fresh results directory.",
+        )
 
 
-def decision_coverage(result, control):
-    """Count assigned decisions, never attempts or deliberately delegated stops."""
-    if control == "scripted":
-        assigned = 0
-    elif control == "prematch":
-        assigned = result["record"]["p"]
-    else:
-        assigned = result["decisions"]
-    accepted = assigned - result["fallbacks"]
-    return dict(
-        assigned=assigned,
-        accepted=accepted,
-        minimum_percent=MIN_DECISION_PERCENT,
-        passed=assigned > 0 and 100 * accepted >= MIN_DECISION_PERCENT * assigned,
+def first_pass(r):
+    rate = r["first_attempt_validity"]
+    return (
+        "—"
+        if rate is None
+        else f"{r['first_attempt_valid']}/{r['assigned_decisions']} ({rate:.1%})"
     )
 
 
@@ -77,17 +81,16 @@ def paired(root, pairs):
             "Result does not match manifest",
         )
         delta = None
-        coverage = decision_coverage(c, sc["control"])
+        require(
+            a["attempts"] == MAX_ATTEMPTS, "Use the saved report for legacy results"
+        )
         exclusion = None
-        if c["complete"] and not coverage["passed"]:
-            exclusion = (
-                f"Only {coverage['accepted']} of {coverage['assigned']} assigned decisions "
-                f"were accepted. At least {MIN_DECISION_PERCENT}% are required."
-                if coverage["assigned"]
-                else "No decisions were assigned to the candidate."
-            )
+        if not c["complete"]:
+            exclusion = c["failure"] or "Incomplete episode"
+        elif not c["assigned_decisions"]:
+            exclusion = "No decisions were assigned to the candidate."
         if (
-            coverage["passed"]
+            exclusion is None
             and c["complete"]
             and d["complete"]
             and a["weeks"] == c["record"]["p"] == d["record"]["p"] == 38
@@ -101,7 +104,21 @@ def paired(root, pairs):
                 candidate=candidate,
                 baseline=baseline,
                 delta=delta,
-                coverage=coverage,
+                diagnostics={
+                    key: c[key]
+                    for key in (
+                        "assigned_decisions",
+                        "accepted_decisions",
+                        "first_attempt_valid",
+                        "first_attempt_validity",
+                        "attempts",
+                        "invalid",
+                        "calls",
+                        "tokens",
+                        "cost",
+                        "failure_type",
+                    )
+                },
                 exclusion=exclusion,
             )
         )
@@ -129,7 +146,7 @@ def report(root, pairs):
             ]
         )
         if pair["exclusion"]:
-            details.extend(["**Ineligible.** " + pair["exclusion"], ""])
+            details.extend(["**Unscored.** " + pair["exclusion"], ""])
         for label in ("candidate", "baseline"):
             folder = pair[label]
             r = read(root / folder / "result.json")
@@ -156,8 +173,8 @@ def report(root, pairs):
                     f"{stats['p']} played · rank {stats['rank']} · {stats['pts']} pts · {stats['gd']:+} GD · "
                     f"{stats['w']}W {stats['d']}D {stats['l']}L · £{r['spend']}m spent",
                     "",
-                    f"{r['decisions']} decisions · {r['invalid']} invalid · {r['fallbacks']} fallbacks · "
-                    f"{usage}",
+                    f"{r['decisions']} committed decisions · {r['attempts']} manager attempts · {r['invalid']} rejected · "
+                    f"valid on first attempt {first_pass(r)} · {usage}",
                     "",
                     "Completed" if r["complete"] else f"Incomplete — {r['failure']}",
                     "",
@@ -191,7 +208,7 @@ def report(root, pairs):
     metric = (
         f"Mean points above adaptive **{result['mean']:+g}**"
         if result["n"]
-        else "No eligible full seasons"
+        else "No scored full seasons"
     )
     uncertainty = (
         f"95% paired bootstrap interval {result['ci95']}"
@@ -222,6 +239,7 @@ def controller(manager, model, budget=None, run_id=None):
 
 
 def evaluate(root, scenarios, manager, model=None, resume=False, *, budget=None):
+    check_protocol(root)
     pairs = []
     for sc in scenarios:
         ids = []
@@ -265,15 +283,27 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
         snapshot = load(name)
         obs = observe(snapshot)
         policy = controller(manager, model, budget, f"touchline/{model}/{name}")
+        errors = []
         try:
-            action, _, errors, fallback = decide(
+            action, _ = decide(
                 obs,
                 policy,
                 lambda a, state=snapshot: validate(state, 0, a),
                 SquadNumbers(),
+                errors=errors,
             )
-        except ProviderFailure as e:
-            combined[name] = dict(failure=str(e), usage=policy.usage)
+        except (ProviderFailure, AttemptsExhausted) as e:
+            combined[name] = dict(
+                manager=manager,
+                complete=False,
+                failure=str(e),
+                failure_type="provider"
+                if isinstance(e, ProviderFailure)
+                else "attempts_exhausted",
+                usage=policy.usage,
+                errors=errors,
+                **diagnostics(0, 0, len(errors), bool(errors)),
+            )
             print(str(e))
             break
         rows = []
@@ -301,7 +331,12 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
             controller=getattr(policy, "metadata", {}),
             action=action,
             errors=errors,
-            fallback=fallback,
+            complete=True,
+            **diagnostics(
+                int(policy is not None),
+                int(policy is not None and not errors),
+                len(errors),
+            ),
             usage=getattr(policy, "usage", {}),
             metric=signal,
             means=averages,
@@ -326,8 +361,8 @@ def compare(root, scenarios, models, budget, resume):
         "Each model manages the same club and seeds in separate simulations.",
         "Δ pts measures points above the adaptive manager for eligible full seasons.",
         "",
-        "|Model|Club|Seed|Status|Pts|Rank|Δ pts|Calls|Tokens|USD|Reserved USD|Time (s)|",
-        "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "|Model|Club|Seed|Status|Pts|Rank|Δ pts|Attempts|First try|Calls|Tokens|USD|Reserved USD|Time (s)|",
+        "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for model in models:
         folder = root / ("model-" + sha256(model.encode()).hexdigest()[:12])
@@ -341,7 +376,7 @@ def compare(root, scenarios, models, budget, resume):
             status = (
                 "incomplete"
                 if not result["complete"]
-                else ("ineligible" if pair["exclusion"] else "complete")
+                else ("unscored" if pair["exclusion"] else "complete")
             )
             delta = pair["delta"]
             link = f"{folder.name}/report.md"
@@ -357,7 +392,7 @@ def compare(root, scenarios, models, budget, resume):
             )
             lines.append(
                 f"|[{model}]({link})|{pair['club']}|{pair['seed']}|{status}|{record['pts']}|{record['rank']}|"
-                f"{delta if delta is not None else '—'}|{result['calls']}|{result['tokens']}|"
+                f"{delta if delta is not None else '—'}|{result['attempts']}|{first_pass(result)}|{result['calls']}|{result['tokens']}|"
                 f"{result['cost']:.9f}|{result['reserved']:.9f}|{result['latency_ms'] / 1000:.2f}|"
             )
         save(root / "comparison.json", rows)
