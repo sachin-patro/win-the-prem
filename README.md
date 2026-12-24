@@ -108,6 +108,7 @@ home and 1 for away. Entry counts use the defending side's perspective.
 | thin | 38 | Managed club starts with 16 players |
 | congested | 38 | All teams recover 21 before weeks 31–36 |
 | smoke | 2 | Tool checks only |
+| single | 1 | Opening match only, unscored |
 
 Use `--preset`, `--club`, `--depth` (15–30), `--budget` (£m), `--noisy`
 or `--injury` (a regular misses weeks 20–23). The default `--control full`
@@ -182,7 +183,7 @@ across seeds, compared to holding, with adaptive decisions thereafter.
 
 Give each model the same club, roster, seed and schedule in its own simulation.
 Each plays against scripted opponents and gets a paired adaptive baseline.
-The models play separate seasons. A two-match smoke test checks the setup.
+Use `--preset single` for one match or `--preset smoke` for two matches.
 Only completed 38-match pairs with assigned decisions earn a score.
 
 **These commands spend OpenRouter credits.** Set a [key credit limit](https://openrouter.ai/docs/api_reference/limits)

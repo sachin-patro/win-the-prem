@@ -96,7 +96,7 @@ class ManagerCliTests(unittest.TestCase):
         )
         self.assertEqual(p.returncode, code, p.stderr + p.stdout)
 
-    def evaluate(self, *extra, code=0):
+    def evaluate(self, *extra, code=0, preset="smoke"):
         self.cli(
             "evaluate",
             "--manager",
@@ -106,7 +106,7 @@ class ManagerCliTests(unittest.TestCase):
             "--club",
             "CHE",
             "--preset",
-            "smoke",
+            preset,
             "--roster",
             "2026-27",
             "--root",
@@ -202,6 +202,22 @@ class ManagerCliTests(unittest.TestCase):
         self.assertEqual(error.count("#"), 10)
         self.assertIsNone(self.requests[3]["correction"])
         self.cli("replay", str(self.folder))
+
+    def test_single_match_stops_before_a_second_kickoff_and_replays_unscored(self):
+        result = self.evaluate("--control", "full", preset="single")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["record"]["p"], 1)
+        self.assertIsNone(self.pair["delta"])
+        self.assertGreater(len(self.requests), 1)
+        self.assertEqual(self.requests[0]["observation"]["phase"], "prematch")
+        for payload in self.requests[1:]:
+            self.assertEqual(payload["observation"]["fixture"], "01-CHE-FUL")
+        for side in ("candidate", "baseline"):
+            folder = self.root / self.pair[side]
+            self.assertEqual(len(list(lines(folder / "matches.jsonl"))), 1)
+            self.cli("replay", str(folder))
+        self.cli("view", str(self.root))
+        self.assertTrue((self.root / "replay.html").is_file())
 
     def test_tenth_attempt_then_new_decision(self):
         self.responses = ["bad JSON", {"wrong": "wrapper"}] + [

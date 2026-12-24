@@ -123,7 +123,8 @@ The verifier runs with Docker networking disabled. It uses its own copy of
 the scenario and engine, applies the recorded attempts including invalid
 submissions, and compares the manifest, decisions, match events and final
 result byte for byte. It then plays the adaptive baseline on the same seed.
-The same protocol applies to smoke tests and full seasons. A manager has
+Use `--preset single` for one match or `--preset smoke` for two. Both are
+unscored and use the same decision rules as a full season. A manager has
 ten total attempts per decision. On rejection the match stays paused,
 and the next turn includes the latest attempt and validation feedback.
 The first legal choice advances play. Ten rejections end the episode

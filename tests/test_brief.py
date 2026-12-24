@@ -14,7 +14,11 @@ from prem.model import Model
 
 class BriefTests(unittest.TestCase):
     def test_export_and_adapters_share_materials(self):
-        for sc in (Scenario(club="CHE", roster="2026-27"), Scenario(preset="smoke")):
+        for sc in (
+            Scenario(club="CHE", roster="2026-27"),
+            Scenario(preset="smoke"),
+            Scenario(preset="single"),
+        ):
             with self.subTest(sc=sc), TemporaryDirectory() as temp:
                 task = build(Path(temp), sc, "Test")
                 text = (task / "instruction.md").read_text()
@@ -23,7 +27,8 @@ class BriefTests(unittest.TestCase):
                 self.assertIn("python play.py", shell)
                 self.assertEqual(brief.strip(), assignment(sc))
                 self.assertIn(sc.clubs[sc.club][0], brief)
-                self.assertIn(f"over {sc.weeks} matches", brief)
+                duration = "one match" if sc.weeks == 1 else f"{sc.weeks} matches"
+                self.assertIn(f"over {duration}", brief)
                 docs = "".join(
                     (task / "environment" / name).read_text() for name in REFERENCES
                 )

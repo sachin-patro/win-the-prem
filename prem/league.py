@@ -8,7 +8,7 @@ from . import VERSION, config, match, rosters
 from .config import CLUBS, COACHES, FATIGUE, SHAPES, SQUAD, TACTICS
 from .football import check_selection, fields, opening, player, require, squad
 
-PRESETS = ("standard", "thin", "congested", "smoke")
+PRESETS = ("standard", "thin", "congested", "smoke", "single")
 CONTROLS = ("scripted", "prematch", "live", "full")
 SHORT = tuple(range(31, 37))
 DEVELOPMENT = tuple(range(1, 11))
@@ -75,7 +75,7 @@ class Scenario:
 
     @property
     def weeks(self):
-        return 2 if self.preset == "smoke" else 38
+        return {"single": 1, "smoke": 2}.get(self.preset, 38)
 
     @property
     def short(self):
