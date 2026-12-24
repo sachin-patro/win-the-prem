@@ -1,6 +1,5 @@
-Manage the selected club to maximize league points. Win three points for a win
-and one for a draw. A full season is compared with an adaptive manager using
-the same schedule. A two-week smoke test checks completion only.
+Manage your club to earn as many league points as possible. You earn three
+points for a win, one for a draw and none for a loss.
 
 Run `python play.py` to see the current turn. Run
 `python play.py '{"turn":1,"action":{...}}'` with that turn number and
