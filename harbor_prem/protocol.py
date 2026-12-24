@@ -6,7 +6,11 @@ from prem.numbers import PLAYER_IDS
 
 class Manager:
     def __init__(self, label, exchange):
-        self.metadata = {"model": label, "protocol": "harbor-v1", "player_ids": PLAYER_IDS}
+        self.metadata = {
+            "model": label,
+            "protocol": "harbor-v1",
+            "player_ids": PLAYER_IDS,
+        }
         self.exchange = exchange
         self.turn = 0
         self.note = ""

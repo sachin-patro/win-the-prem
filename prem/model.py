@@ -130,7 +130,10 @@ class Model:
             raise Invalid(
                 "Return a valid JSON object containing action and optional note"
             ) from exc
-        require(isinstance(output, dict) and "action" in output, "Missing action")
+        require(
+            isinstance(output, dict) and "action" in output,
+            'Missing top-level "action". Put the full decision inside "action" with "note" alongside it.',
+        )
         note = output.get("note", "")
         require(type(note) is str, "Expected a string note")
         self.note = note[:400]

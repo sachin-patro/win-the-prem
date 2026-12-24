@@ -5,8 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from harbor_prem.__main__ import build
-from prem.brief import DOCS, REFERENCES, WORKSPACE, assignment, references
+from prem.brief import DOCS, REFERENCES, REPLY, WORKSPACE, assignment, references
 from prem.codex import Codex
+from prem.football import Invalid
 from prem.league import Scenario
 from prem.model import Model
 
@@ -49,3 +50,9 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(len(set(plan["xi"])), 11)
         self.assertEqual(hold, {"stop": "01-CHE-FUL@45", "hold": True})
         self.assertNotIn("hold", change)
+        examples = [
+            json.loads(line) for line in REPLY.splitlines() if line.startswith("{")
+        ]
+        self.assertEqual([item["action"] for item in examples], [plan, hold])
+        with self.assertRaisesRegex(Invalid, 'top-level "action"'):
+            Model().parse(json.dumps(plan))
