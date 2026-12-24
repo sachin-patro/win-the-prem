@@ -12,5 +12,8 @@
   unreplaced leaves a vacancy. A dismissed player cannot be replaced.
 - Each decision allows ten submissions in total. If rejected, you receive
   the latest attempt and validation error. Submit a complete revised action
-  from the same observation. The first legal choice advances play.
+  from the same observation. Formation errors group your proposed XI by
+  squad number and role, with selected and required counts. Use each
+  player's listed role. Unavailable players cannot start or sit on the bench.
+  The first legal choice advances play.
   Ten rejections end the episode incomplete and unscored.

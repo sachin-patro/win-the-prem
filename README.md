@@ -144,7 +144,11 @@ Each assigned decision allows **ten attempts total**. The first legal
 submission takes effect immediately, even if it is a poor tactical choice.
 After a rejection, the observation stays fixed. The next request contains
 `correction.attempt`, `max_attempts`, the previous action in the same squad
-numbers and the validation error. Malformed responses include a bounded
+numbers and the validation error. Formation errors show the proposed XI
+grouped by position, with squad numbers, names where available and the
+required counts. This includes the effect of proposed substitutions.
+Unavailable selections identify the player and whether they were in the
+XI or on the bench. Malformed responses include a bounded
 excerpt of the previous response instead. Each retry uses the same spending
 checks as the initial request.
 
