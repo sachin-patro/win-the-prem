@@ -1,0 +1,103 @@
+{
+  "model": "openai/gpt-6.2-sol",
+  "continuations": 100,
+  "scenarios": {
+    "protect": {
+      "action": {
+        "stop": "friendly-FUL-BRE@75",
+        "subs": [
+          [
+            "FUL04",
+            "FUL16"
+          ],
+          [
+            "FUL03",
+            "FUL19"
+          ],
+          [
+            "FUL14",
+            "FUL21"
+          ]
+        ],
+        "press": "low",
+        "route": "direct",
+        "cover": "balanced",
+        "outlet": true
+      },
+      "signal": "entries_against",
+      "means": {
+        "signal": [
+          3.49,
+          3.21
+        ],
+        "points": [
+          2.76,
+          2.61
+        ]
+      }
+    },
+    "press": {
+      "action": {
+        "stop": "friendly-FUL-BRE@45",
+        "subs": [
+          [
+            "FUL06",
+            "FUL14"
+          ],
+          [
+            "FUL04",
+            "FUL02"
+          ]
+        ],
+        "route": "direct",
+        "cover": "balanced",
+        "outlet": true
+      },
+      "signal": "own_third_losses",
+      "means": {
+        "signal": [
+          2.19,
+          3.42
+        ],
+        "points": [
+          2.36,
+          2.24
+        ]
+      }
+    },
+    "chase": {
+      "action": {
+        "stop": "friendly-FUL-BRE@76",
+        "subs": [
+          [
+            "FUL10",
+            "FUL11"
+          ],
+          [
+            "FUL07",
+            "FUL17"
+          ],
+          [
+            "FUL13",
+            "FUL16"
+          ]
+        ],
+        "press": "high",
+        "route": "wide",
+        "cover": "balanced",
+        "outlet": true
+      },
+      "signal": "shots",
+      "means": {
+        "signal": [
+          2.66,
+          1.63
+        ],
+        "points": [
+          0.23,
+          0.15
+        ]
+      }
+    }
+  }
+}
