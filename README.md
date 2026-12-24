@@ -24,6 +24,17 @@ the team plays short. Holding at an injury leaves that position vacant.
 The frozen scenarios are actual match states. Regenerate with
 `python3 -m prem.scenarios` after changing simulation parameters.
 
+## Optional Harbor runner
+
+Use [Harbor with Docker](harbor_prem/README.md) to run and independently
+verify the same benchmark. The default two-match check uses a script and
+requires no model credentials. You can also export the task for Harbor's CLI
+or run the manager with your local Codex subscription.
+
+```sh
+python3 -m harbor_prem
+```
+
 ## Current squads · 2026/27
 
 ```sh
