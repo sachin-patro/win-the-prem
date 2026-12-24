@@ -134,15 +134,29 @@ def report(root, pairs):
             r = read(root / folder / "result.json")
             completed += int(label == "candidate" and r["complete"])
             stats = r["record"]
+            name = folder.split("-")[-2]
+            usage = f"{r['calls']} model calls · {r['tokens']} tokens"
+            if {"reserved", "unconfirmed_calls", "latency_ms"} <= r.keys() and r[
+                "cost"
+            ] is not None:
+                name = read(root / folder / "manifest.json")["controller"]["model"]
+                usage += (
+                    f" · USD {r['cost']:.9f} reported · USD {r['reserved']:.9f} reserved"
+                    f" · {r['unconfirmed_calls']} unconfirmed · {r['latency_ms'] / 1000:.2f}s"
+                )
+            else:
+                usage += (
+                    f" · cost {r['cost'] if r['cost'] is not None else 'unreported'}"
+                )
             details.extend(
                 [
-                    f"### {label.title()} · {folder.split('-')[-2]}",
+                    f"### {label.title()} · {name}",
                     "",
                     f"{stats['p']} played · rank {stats['rank']} · {stats['pts']} pts · {stats['gd']:+} GD · "
                     f"{stats['w']}W {stats['d']}D {stats['l']}L · £{r['spend']}m spent",
                     "",
                     f"{r['decisions']} decisions · {r['invalid']} invalid · {r['fallbacks']} fallbacks · "
-                    f"{r['calls']} model calls · {r['tokens']} tokens · cost {r['cost'] if r['cost'] is not None else 'unreported'}",
+                    f"{usage}",
                     "",
                     "Completed" if r["complete"] else f"Incomplete — {r['failure']}",
                     "",
@@ -306,7 +320,7 @@ def compare(root, scenarios, models, budget, resume):
         "# OpenRouter comparison",
         "",
         "Each model manages the same club and seeds in separate simulations.",
-        "Only eligible full seasons count toward mean points above adaptive.",
+        "Δ pts measures points above the adaptive manager for eligible full seasons.",
         "",
         "|Model|Club|Seed|Status|Pts|Rank|Δ pts|Calls|Tokens|USD|Reserved USD|Time (s)|",
         "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",

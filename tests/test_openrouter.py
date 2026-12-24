@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from prem.__main__ import main
 from prem.model import fake_client
 from prem.openrouter import BASE, Budget, NoRedirect, OpenRouter
-from prem.runner import ProviderFailure, read, replay
+from prem.runner import ProviderFailure, decide, read, replay
 
 MODEL = "example/cheap"
 KEY = "test-only-key"
@@ -196,6 +196,16 @@ class OpenRouterTests(unittest.TestCase):
             self.cli(*args, "--max-cost-usd", "1", "--resume")
             self.assertEqual(post.call_count, 4)
             self.assertEqual(self.usage()["totals"]["cost"], 0.0004)
+
+    def test_correction_needs_its_own_reservation(self):
+        ledger = Budget(self.root, "0.00325", input_rate=0)
+        agent = OpenRouter(MODEL, ledger, "season")
+        invalid = dict(usage=USAGE, choices=[dict(message=dict(content="oops"))])
+        with patch("prem.openrouter.post", return_value=invalid) as post:
+            with self.assertRaisesRegex(ProviderFailure, "budget stop"):
+                decide(OBS, agent, lambda action: None)
+            self.assertEqual(post.call_count, 1)
+            self.assertEqual(agent.usage["cost"], 0.0001)
 
     def test_unknown_and_excess_charges(self):
         for i, response in enumerate(

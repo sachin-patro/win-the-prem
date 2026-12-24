@@ -36,7 +36,7 @@ def validate_model(name):
     require(
         isinstance(name, str)
         and re.fullmatch(r"[\w.-]+/[\w.-]+(:[\w.-]+)?", name, re.ASCII)
-        and not name.endswith(":online"),
+        and not name.lower().endswith(":online"),
         "Set --model to a text model ID such as provider/model",
     )
 
@@ -264,8 +264,7 @@ class OpenRouter(Model):
                 "request": 0,
             },
         )
-        if run_id:
-            self.bind_run(run_id)
+        self.bind_run(run_id or model)
 
     def bind_run(self, run_id):
         self.run_id = run_id
