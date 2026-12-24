@@ -47,6 +47,14 @@ python3 -m prem evaluate --roster 2026-27 --club MUN --manager strongest --root 
 python3 -m prem view runs/current-study
 ```
 
+In season and evaluation prompts, each player's `id` is a short squad number.
+The simulator assigns numbers in roster order. These are simulated numbers,
+which may differ from official shirts. Offers and call-ups get new numbers.
+A signing keeps the number shown on the market. Use these same numbers in
+the lineup, on the bench and in substitutions. Match events mark opposing
+players with `opp`. The Python league API and replay journals retain the
+original IDs so existing results remain reproducible.
+
 Add `--roster 2026-27` to a season or evaluation, including Codex runs.
 For example, this uses your signed-in Codex allowance for a two-week check.
 

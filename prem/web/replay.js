@@ -382,7 +382,7 @@ function decisions(w, a) {
  ${d.note ? `<p>Manager’s note · ${esc(d.note)}</p>` : ""}
  <p>${context}</p>
  <details><summary>Technical details</summary><b>What the manager saw</b>${raw(o)}
- <b>Submitted action and validation</b>${raw({ action: d.action, errors: d.errors, note: d.note })}</details>
+ <b>Submitted action and validation</b>${raw({ action: d.numbered_action ?? d.action, errors: d.errors, note: d.note })}</details>
  <h3>What followed through ${timeLabel(end).toLowerCase()}</h3>
  ${feed(
    a.events.filter((e) => e.minute > at(d) && e.minute <= end),

@@ -1,11 +1,12 @@
 """Common controller for the live episode and its independent offline replay."""
 
 from prem.football import Invalid, require
+from prem.numbers import PLAYER_IDS
 
 
 class Manager:
     def __init__(self, label, exchange):
-        self.metadata = {"model": label, "protocol": "harbor-v1"}
+        self.metadata = {"model": label, "protocol": "harbor-v1", "player_ids": PLAYER_IDS}
         self.exchange = exchange
         self.turn = 0
         self.note = ""

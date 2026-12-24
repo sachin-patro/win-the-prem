@@ -8,6 +8,7 @@ from statistics import mean
 from .football import hold, require
 from .match import observe, validate
 from .model import Model
+from .numbers import SquadNumbers
 from .runner import ProviderFailure, decide, read, run, save
 from .scenarios import SIGNALS, branch, load
 
@@ -266,7 +267,10 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
         policy = controller(manager, model, budget, f"touchline/{model}/{name}")
         try:
             action, _, errors, fallback = decide(
-                obs, policy, lambda a, state=snapshot: validate(state, 0, a)
+                obs,
+                policy,
+                lambda a, state=snapshot: validate(state, 0, a),
+                SquadNumbers(),
             )
         except ProviderFailure as e:
             combined[name] = dict(failure=str(e), usage=policy.usage)

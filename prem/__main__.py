@@ -6,6 +6,7 @@ import json
 from .football import Invalid, hold, touchline
 from .league import CONTROLS, PRESETS, Scenario
 from .match import advance, observe, score
+from .numbers import PLAYER_IDS, SquadNumbers
 from .openrouter import Budget, add_options, options
 from .runner import replay, run, scripted
 from .scenarios import SIGNALS, friendly, load
@@ -63,6 +64,9 @@ def human_manager(obs, error):
     if error:
         print("Rejected", error)
     return human(obs, scripted(obs))
+
+
+human_manager.metadata = {"player_ids": PLAYER_IDS}
 
 
 def scenario_args(cmd):
@@ -183,18 +187,19 @@ def view(args):
 def squad_list(args):
     from .league import League
 
-    players = League(Scenario(club=args.club, roster="2026-27")).observe()["squad"]
+    obs = League(Scenario(club=args.club, roster="2026-27")).observe()
+    players = SquadNumbers().observe(obs)["squad"]
     from .fc27 import KEEPERS, OUTFIELD
 
     print("2026/27 · GW16 · FC 27 base ratings /99 · * estimated")
     for keepers, fields in ((False, OUTFIELD), (True, KEEPERS)):
         keys = ["stamina", *fields]
-        print("ID       Role OVR", " ".join(k[:3].upper() for k in keys), "Player")
+        print("No. Role OVR", " ".join(k[:3].upper() for k in keys), "Player")
         for p in players:
             if (p["role"] == "G") != keepers:
                 continue
             print(
-                f"{p['id']:<9}{p['role']:>3} {p['rating']:>3}",
+                f"{p['id']:<4}{p['role']:>3} {p['rating']:>3}",
                 " ".join(f"{p['attributes'][k]:>3}" for k in keys),
                 p["name"] + (" *" if p["rating_source"] == "estimated" else ""),
             )

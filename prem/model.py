@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 
 from .brief import BRIEF, REPLY, assignment, model_prompt, references
 from .football import Invalid, require
+from .numbers import PLAYER_IDS
 from .runner import ProviderFailure, encode, scripted
 
 
@@ -40,6 +41,7 @@ class Model:
         )
         self.metadata = dict(
             model=model,
+            player_ids=PLAYER_IDS,
             prompt=model_prompt(BRIEF, references(), self.reply),
             context="one observation + last note",
             max_note=400,
