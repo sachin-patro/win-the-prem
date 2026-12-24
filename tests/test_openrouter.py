@@ -1,0 +1,255 @@
+"""Exercise real CLI, simulation and accounting, with no provider traffic."""
+
+import io
+import json
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from prem.__main__ import main
+from prem.model import fake_client
+from prem.openrouter import BASE, Budget, NoRedirect, OpenRouter
+from prem.runner import ProviderFailure, read, replay
+
+MODEL = "example/cheap"
+KEY = "test-only-key"
+OBS = {"phase": "prematch", "week": 1}
+USAGE = dict(prompt_tokens=100, completion_tokens=20, total_tokens=120, cost=0.0001)
+
+
+def respond(body):
+    return dict(fake_client(body), usage=USAGE.copy())
+
+
+class OpenRouterTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                OPENROUTER_API_KEY=KEY,
+                PREM_BASE_URL="http://unused",
+                PREM_API_KEY="unused",
+            )
+        )
+        self.opener = self.enterContext(patch("prem.openrouter.build_opener"))
+        self.send = self.opener.return_value.open
+        self.output = io.StringIO()
+        self.enterContext(redirect_stdout(self.output))
+        self.enterContext(redirect_stderr(self.output))
+
+    def cli(self, *args):
+        with patch("sys.argv", ["prem", *args, "--root", str(self.root)]):
+            main()
+
+    def usage(self):
+        return read(self.root / "openrouter-usage.json")
+
+    def test_preflight(self):
+        args = ("evaluate", "--manager", "openrouter", "--model", MODEL)
+        for extra in [
+            [],
+            ["--max-cost-usd", "0"],
+            ["--max-cost-usd", "NaN"],
+            ["--max-cost-usd", "1", "--output-price-limit", "-1"],
+            ["--max-cost-usd", "1", "--model", "bad"],
+            ["--max-cost-usd", "1", "--model", MODEL],
+            ["--max-cost-usd", "1", "--resume"],
+        ]:
+            with self.subTest(extra=extra), self.assertRaises(SystemExit):
+                self.cli(*args, *extra)
+        with self.assertRaises(SystemExit):
+            self.cli("season", "--manager", "codex", "--max-cost-usd", "1")
+        del os.environ["OPENROUTER_API_KEY"]
+        with self.assertRaises(SystemExit):
+            self.cli(*args, "--max-cost-usd", "1")
+        self.assertIn("OPENROUTER_API_KEY", self.output.getvalue())
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.send.assert_not_called()
+
+    def test_transport_and_correction(self):
+        def reply(request, timeout):
+            body = json.loads(request.data)
+            data = respond(body)
+            if self.send.call_count == 1:
+                data["choices"][0]["message"]["content"] = "oops"
+            return io.BytesIO(json.dumps(data).encode())
+
+        self.send.side_effect = reply
+        self.cli(
+            "season",
+            "--manager",
+            "openrouter",
+            "--model",
+            MODEL,
+            "--preset",
+            "smoke",
+            "--roster",
+            "2026-27",
+            "--club",
+            "CHE",
+            "--control",
+            "prematch",
+            "--max-cost-usd",
+            "1",
+            "--input-price-limit",
+            "0.5",
+        )
+        self.assertEqual(self.send.call_count, 3)
+        self.assertIsInstance(self.opener.call_args.args[0], NoRedirect)
+        request = self.send.call_args_list[1].args[0]
+        self.assertEqual(request.full_url, BASE + "/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + KEY)
+        body = json.loads(request.data)
+        self.assertEqual(body["model"], MODEL)
+        self.assertEqual(
+            body["provider"]["max_price"], dict(prompt=0.5, completion=4, request=0)
+        )
+        self.assertFalse(body["provider"]["allow_fallbacks"])
+        self.assertTrue(json.loads(body["messages"][1]["content"])["correction"])
+        result = read(next(self.root.glob("*/result.json")))
+        self.assertTrue(result["complete"])
+        self.assertTrue(replay(self.root / result["run"]).done)
+        self.assertEqual(result["corrections"], 1)
+        self.assertEqual(result["cost"], 0.0003)
+        self.assertEqual(result["tokens"], 360)
+        self.assertEqual([m["calls"] for m in self.usage()["matches"]], [2, 1])
+        for path in self.root.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(KEY.encode(), path.read_bytes())
+
+    def test_infrastructure_failure_stops_and_resumes(self):
+        args = (
+            "evaluate",
+            "--manager",
+            "openrouter",
+            "--model",
+            MODEL,
+            "--model",
+            "other/model",
+            "--preset",
+            "smoke",
+            "--max-cost-usd",
+            "1",
+        )
+        self.send.side_effect = HTTPError(BASE, 429, KEY, {}, io.BytesIO(KEY.encode()))
+        with self.assertRaises(SystemExit) as failed:
+            self.cli(*args)
+        self.assertEqual(failed.exception.code, 1)
+        self.assertEqual(self.send.call_count, 1)
+        self.assertNotIn(KEY, self.output.getvalue())
+        rows = read(self.root / "comparison.json")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "incomplete")
+        self.assertEqual(rows[0]["record"]["p"], 0)
+        reserved = self.usage()["totals"]["reserved"]
+        self.assertGreater(reserved, 0)
+        with patch("prem.openrouter.post", side_effect=respond) as post:
+            self.cli(*args, "--resume")
+            count = post.call_count
+            self.cli(*args, "--resume")
+            self.assertEqual(count, post.call_count)
+        totals = self.usage()["totals"]
+        self.assertEqual(totals["calls"], count + 1)
+        self.assertEqual(totals["reserved"], reserved)
+        self.assertEqual(totals["unconfirmed_calls"], 1)
+        self.assertEqual(len(self.usage()["matches"]), 4)
+        rows = read(self.root / "comparison.json")
+        self.assertEqual([r["model"] for r in rows], [MODEL, "other/model"])
+        self.assertEqual(rows[0]["record"], rows[1]["record"])
+        self.assertTrue(
+            all(r["delta"] is None and r["status"] == "complete" for r in rows)
+        )
+        self.assertTrue(all((self.root / r["report"]).exists() for r in rows))
+
+    def test_shared_limit_across_models_and_restarts(self):
+        with patch("prem.openrouter.post", side_effect=respond) as post:
+            args = (
+                "evaluate",
+                "--manager",
+                "openrouter",
+                "--model",
+                MODEL,
+                "--model",
+                "other/model",
+                "--preset",
+                "smoke",
+                "--control",
+                "prematch",
+                "--input-price-limit",
+                "0",
+            )
+            # Reserve 800 output tokens at $4/M plus the first two mock charges.
+            limit = "0.00331"
+            with self.assertRaises(SystemExit):
+                self.cli(*args, "--max-cost-usd", limit)
+            self.assertEqual(post.call_count, 2)
+            self.assertIn("budget stop", self.output.getvalue())
+            with self.assertRaises(SystemExit):
+                self.cli(*args, "--max-cost-usd", limit, "--resume")
+            self.assertEqual(post.call_count, 2)
+            self.cli(*args, "--max-cost-usd", "1", "--resume")
+            self.assertEqual(post.call_count, 4)
+            self.assertEqual(self.usage()["totals"]["cost"], 0.0004)
+
+    def test_unknown_and_excess_charges(self):
+        for i, response in enumerate(
+            [TimeoutError(KEY), {}, {"cost": -1}, dict(USAGE, cost=1), {"cost": 0.001}]
+        ):
+            with self.subTest(response=response):
+                ledger = Budget(self.root / str(i), 2)
+                agent = OpenRouter(MODEL, ledger, "season")
+                with (
+                    patch(
+                        "prem.openrouter.post",
+                        side_effect=[
+                            response
+                            if isinstance(response, Exception)
+                            else dict(usage=response)
+                        ],
+                    ),
+                    self.assertRaises(ProviderFailure) as exc,
+                ):
+                    agent(OBS, None)
+                self.assertNotIn(KEY, str(exc.exception))
+                self.assertEqual(agent.usage["calls"], 1)
+                if i < 3:
+                    self.assertGreater(agent.usage["reserved"], 0)
+                else:
+                    self.assertEqual(agent.usage["cost"], response["cost"])
+
+    def test_simultaneous_reservations(self):
+        def reserve(name):
+            ledger = Budget(self.root, 0.0015)
+            try:
+                ledger.reserve(
+                    name, dict(model=MODEL, messages=[], max_tokens=1), OBS, False
+                )
+                return True
+            except ProviderFailure:
+                return False
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sum(pool.map(reserve, ["run1", "run2"])), 1)
+        self.send.assert_not_called()
+
+    def test_touchline(self):
+        with patch("prem.openrouter.post", side_effect=respond) as post:
+            self.cli(
+                "touchline",
+                "--manager",
+                "openrouter",
+                "--model",
+                MODEL,
+                "--max-cost-usd",
+                "1",
+                "--count",
+                "1",
+            )
+        self.assertEqual(post.call_count, len(read(self.root / "touchline.json")))
+        self.assertEqual(self.usage()["totals"]["calls"], post.call_count)

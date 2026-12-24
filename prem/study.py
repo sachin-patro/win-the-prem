@@ -189,7 +189,11 @@ def report(root, pairs):
     return result
 
 
-def controller(manager, model):
+def controller(manager, model, budget=None, run_id=None):
+    if manager == "openrouter":
+        from .openrouter import OpenRouter
+
+        return OpenRouter(model, budget, run_id)
     if manager == "codex":
         from .codex import Codex
 
@@ -202,12 +206,12 @@ def controller(manager, model):
     return None
 
 
-def evaluate(root, scenarios, manager, model=None, resume=False):
+def evaluate(root, scenarios, manager, model=None, resume=False, *, budget=None):
     pairs = []
     for sc in scenarios:
         ids = []
         for kind in ("adaptive", manager):
-            policy = controller(kind, model)
+            policy = controller(kind, model, budget)
             if resume:
                 from .runner import manifest
 
@@ -237,7 +241,7 @@ def evaluate(root, scenarios, manager, model=None, resume=False):
     return result
 
 
-def touch_study(root, manager="adaptive", model=None, count=100):
+def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None):
     require(count > 0, "Need at least one continuation")
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -245,7 +249,7 @@ def touch_study(root, manager="adaptive", model=None, count=100):
     for name, signal in SIGNALS.items():
         snapshot = load(name)
         obs = observe(snapshot)
-        policy = controller(manager, model)
+        policy = controller(manager, model, budget, f"touchline/{model}/{name}")
         try:
             action, _, errors, fallback = decide(
                 obs, policy, lambda a, state=snapshot: validate(state, 0, a)
@@ -290,3 +294,56 @@ def touch_study(root, manager="adaptive", model=None, count=100):
         print(name, signal, averages)
     save(root / "touchline.json", combined)
     return combined
+
+
+def compare(root, scenarios, models, budget, resume):
+    """Keep the standard paired reports independent, with a shared spending limit."""
+    from hashlib import sha256
+
+    root = Path(root)
+    rows = []
+    lines = [
+        "# OpenRouter comparison",
+        "",
+        "Each model manages the same club and seeds in separate simulations.",
+        "Only eligible full seasons count toward mean points above adaptive.",
+        "",
+        "|Model|Club|Seed|Status|Pts|Rank|Δ pts|Calls|Tokens|USD|Reserved USD|Time (s)|",
+        "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for model in models:
+        folder = root / ("model-" + sha256(model.encode()).hexdigest()[:12])
+        print(model, flush=True)
+        report_data = evaluate(
+            folder, scenarios, "openrouter", model, resume, budget=budget
+        )
+        for pair in report_data["pairs"]:
+            result = read(folder / pair["candidate"] / "result.json")
+            record = result["record"]
+            status = (
+                "incomplete"
+                if not result["complete"]
+                else ("ineligible" if pair["exclusion"] else "complete")
+            )
+            delta = pair["delta"]
+            link = f"{folder.name}/report.md"
+            rows.append(
+                dict(
+                    model=model,
+                    report=link,
+                    status=status,
+                    **pair,
+                    record=record,
+                    usage=budget.usage(pair["candidate"]),
+                )
+            )
+            lines.append(
+                f"|[{model}]({link})|{pair['club']}|{pair['seed']}|{status}|{record['pts']}|{record['rank']}|"
+                f"{delta if delta is not None else '—'}|{result['calls']}|{result['tokens']}|"
+                f"{result['cost']:.9f}|{result['reserved']:.9f}|{result['latency_ms'] / 1000:.2f}|"
+            )
+        save(root / "comparison.json", rows)
+        (root / "comparison.md").write_text("\n".join(lines) + "\n")
+        if report_data["completion"] < 1:
+            return False
+    return True

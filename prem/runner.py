@@ -161,7 +161,8 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if sc.control == "scripted":
         controller = None
     require(
-        manager in ("adaptive", "strongest", "human", "fake", "model", "codex"),
+        manager
+        in ("adaptive", "strongest", "human", "fake", "model", "codex", "openrouter"),
         "Unknown manager",
     )
     require(
@@ -171,6 +172,8 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if hasattr(controller, "set_scenario"):
         controller.set_scenario(sc)
     info = manifest(sc, manager, getattr(controller, "metadata", {}))
+    if hasattr(controller, "bind_run"):
+        controller.bind_run(info["run"])
     folder = Path(root) / info["run"]
     if resume:
         require(info == read(folder / "manifest.json"), "Incompatible run")

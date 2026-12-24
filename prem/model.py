@@ -80,9 +80,9 @@ class Model:
         for k in self.usage:
             self.usage[k] = previous.get(k, self.usage[k])
 
-    def __call__(self, obs, error):
+    def payload(self, obs, error):
         message = encode(dict(observation=obs, note=self.note, correction=error))
-        body = dict(
+        return dict(
             model=self.metadata["model"],
             max_tokens=self.metadata["max_tokens"],
             messages=[
@@ -93,6 +93,9 @@ class Model:
                 dict(role="user", content=message),
             ],
         )
+
+    def __call__(self, obs, error):
+        body = self.payload(obs, error)
         self.usage["calls"] += 1
         try:
             data = self.client(body)
@@ -115,6 +118,9 @@ class Model:
             AttributeError,
         ) as exc:
             raise ProviderFailure(type(exc).__name__) from exc
+        return self.parse(raw)
+
+    def parse(self, raw):
         try:
             output = json.loads(raw)
             encode(output)
