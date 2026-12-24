@@ -56,12 +56,12 @@ class NumberTests(unittest.TestCase):
                 plan["xi"][1] = int(plan["xi"][0])
             return plan
 
-        result, _, errors, fallback = decide(
-            obs, manager, league.submit_matchweek, SquadNumbers()
+        errors = []
+        result, _ = decide(
+            obs, manager, league.submit_matchweek, SquadNumbers(), errors=errors
         )
         self.assertIn("distinct", errors[0]["error"])
         self.assertEqual(seen[0], seen[1])
-        self.assertFalse(fallback)
         self.assertEqual(result, scripted(obs))
 
     def test_resumed_prompts_and_replay(self):

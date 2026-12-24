@@ -1,0 +1,206 @@
+"""Exercise the actual CLI, transport, persistence and reports using loopback only."""
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+from prem.runner import encode, lines, read, scripted
+
+
+class ManagerCliTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.requests = []
+        self.responses = []
+
+        class Provider(BaseHTTPRequestHandler):
+            def do_POST(handler):
+                body = json.loads(
+                    handler.rfile.read(int(handler.headers["content-length"]))
+                )
+                payload = json.loads(body["messages"][-1]["content"])
+                self.requests.append(payload)
+                obs = payload["observation"]
+                reply = self.responses.pop(0) if self.responses else "legal"
+                if reply == "outage":
+                    handler.send_error(503)
+                    return
+                if reply == "legal":
+                    action = scripted(obs)
+                    # An empty bench is legal, even if a poor tactical choice.
+                    if obs["phase"] == "prematch":
+                        action["bench"] = []
+                    reply = {"action": action}
+                data = encode(
+                    dict(
+                        choices=[
+                            dict(
+                                message=dict(
+                                    content=reply
+                                    if isinstance(reply, str)
+                                    else encode(reply)
+                                )
+                            )
+                        ],
+                        usage=dict(total_tokens=20, cost=0.001),
+                    )
+                ).encode()
+                handler.send_response(200)
+                handler.send_header("Content-Type", "application/json")
+                handler.send_header("Content-Length", str(len(data)))
+                handler.end_headers()
+                handler.wfile.write(data)
+
+            def log_message(handler, *args):
+                pass
+
+        self.server = self.enterContext(HTTPServer(("127.0.0.1", 0), Provider))
+        thread = Thread(
+            target=self.server.serve_forever,
+            kwargs={"poll_interval": 0.02},
+            daemon=True,
+        )
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(self.server.shutdown)
+
+    def cli(self, *args, code=0):
+        env = dict(
+            os.environ,
+            PREM_BASE_URL=f"http://127.0.0.1:{self.server.server_port}/v1",
+            no_proxy="*",
+            NO_PROXY="*",
+        )
+        for key in (
+            "PREM_API_KEY",
+            "OPENROUTER_API_KEY",
+            "OPENAI_API_KEY",
+            "CODEX_API_KEY",
+        ):
+            env.pop(key, None)
+        p = subprocess.run(
+            [sys.executable, "-m", "prem", *args],
+            env=env,
+            timeout=30,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(p.returncode, code, p.stderr + p.stdout)
+
+    def evaluate(self, *extra, code=0):
+        self.cli(
+            "evaluate",
+            "--manager",
+            "model",
+            "--model",
+            "test",
+            "--club",
+            "CHE",
+            "--preset",
+            "smoke",
+            "--roster",
+            "2026-27",
+            "--root",
+            str(self.root),
+            *extra,
+            code=code,
+        )
+        report = read(self.root / "report.json")
+        self.assertEqual(report["n"], 0)
+        self.pair = report["pairs"][0]
+        self.folder = self.root / self.pair["candidate"]
+        return read(self.folder / "result.json")
+
+    def test_tenth_attempt_then_new_decision(self):
+        self.responses = ["bad JSON", {"wrong": "wrapper"}] + [
+            {"action": {"week": i}} for i in range(3, 10)
+        ]
+        r = self.evaluate("--control", "prematch")
+        self.assertTrue(r["complete"])
+        self.assertEqual((r["attempts"], r["invalid"], r["calls"]), (11, 9, 11))
+        self.assertEqual(
+            (r["assigned_decisions"], r["first_attempt_validity"]), (2, 0.5)
+        )
+        self.assertAlmostEqual(r["cost"], 0.011)
+        self.assertEqual(len(self.requests), 11)
+        self.assertEqual(
+            self.requests[1]["correction"]["previous_response"], "bad JSON"
+        )
+        for i in range(1, 10):
+            payload = self.requests[i]
+            self.assertEqual(payload["observation"], self.requests[0]["observation"])
+            self.assertEqual(payload["correction"]["attempt"], i + 1)
+            if i >= 3:
+                self.assertEqual(payload["correction"]["previous_action"], {"week": i})
+                self.assertIn("Missing fields", payload["correction"]["error"])
+        self.assertIsNone(self.requests[-1]["correction"])
+        row = next(lines(self.folder / "decisions.jsonl"))
+        self.assertEqual(row["attempts"], 10)
+        self.assertEqual(row["source"], "model")
+        self.assertEqual(row["action"]["bench"], [])
+        self.assertIn("1/2 (50.0%)", (self.root / "report.md").read_text())
+        self.cli("replay", str(self.folder))
+        self.cli("view", str(self.root))
+        self.assertTrue((self.root / "replay.html").exists())
+
+    def test_ten_rejections_at_live_stop_are_terminal(self):
+        self.responses = ["legal"] + [{"action": {"stop": "stale", "hold": True}}] * 10
+        r = self.evaluate(code=1)
+        self.assertEqual(r["failure_type"], "attempts_exhausted")
+        self.assertEqual((r["decisions"], r["attempts"], r["invalid"]), (1, 11, 10))
+        self.assertEqual(r["first_attempt_validity"], 0.5)
+        self.assertEqual(r["record"]["p"], 0)
+        self.assertIsNone(self.pair["delta"])
+        self.assertEqual(len(r["pending_errors"]), 10)
+        self.assertEqual(list(lines(self.folder / "matches.jsonl")), [])
+        self.assertTrue(
+            all(
+                q["observation"] == self.requests[1]["observation"]
+                for q in self.requests[1:]
+            )
+        )
+        self.assertEqual(self.evaluate("--resume", code=1), r)
+        self.assertEqual(len(self.requests), 11)
+        self.cli("replay", str(self.folder))
+
+    def test_outage_after_nine_rejections_does_not_reset_or_consume_limit(self):
+        self.responses = [{"action": {}}] * 9 + ["outage", {"action": {"week": 1}}]
+        r = self.evaluate(code=1)
+        self.assertEqual(r["failure_type"], "provider")
+        self.assertEqual((r["invalid"], r["attempts"], r["calls"]), (9, 9, 10))
+        self.assertEqual(len(self.requests), 10)
+        r = self.evaluate("--resume", code=1)
+        self.assertEqual(r["failure_type"], "attempts_exhausted")
+        self.assertEqual((r["invalid"], r["attempts"], r["calls"]), (10, 10, 11))
+        self.assertAlmostEqual(r["cost"], 0.01)
+        self.assertEqual(self.requests[9], self.requests[10])
+        self.assertEqual(self.requests[10]["correction"]["attempt"], 10)
+        self.assertEqual(r["decisions"], 0)
+
+    def test_touchline_exhaustion_has_no_continuation(self):
+        self.responses = [{"action": {}}] * 10
+        self.cli(
+            "touchline",
+            "--manager",
+            "model",
+            "--model",
+            "test",
+            "--root",
+            str(self.root),
+            "--count",
+            "1",
+            code=1,
+        )
+        report = read(self.root / "touchline.json")
+        self.assertEqual(len(report), 1)
+        result = next(iter(report.values()))
+        self.assertEqual(result["failure_type"], "attempts_exhausted")
+        self.assertEqual(result["attempts"], 10)
+        self.assertNotIn("rows", result)
+        self.assertEqual(len(self.requests), 10)

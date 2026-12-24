@@ -23,7 +23,8 @@ class StudyTests(unittest.TestCase):
             self.assertTrue(fake["complete"])
             self.assertEqual(fake["calls"], fake["decisions"])
             self.assertEqual(
-                (fake["tokens"], fake["invalid"], fake["fallbacks"]), (0, 0, 0)
+                (fake["tokens"], fake["invalid"], fake["first_attempt_validity"]),
+                (0, 0, 1),
             )
             self.assertTrue(replay(Path(root) / fake["run"]).done)
 
@@ -51,7 +52,7 @@ class StudyTests(unittest.TestCase):
             self.assertEqual(r["invalid"], r["decisions"])
             self.assertEqual(r["calls"], 1 + 2 * r["decisions"])
             self.assertEqual(r["tokens"], 80 * r["decisions"])
-            self.assertEqual(r["fallbacks"], 0)
+            self.assertEqual(r["first_attempt_validity"], 0)
             self.assertEqual(paired(root, [(r["run"], b["run"])])["n"], 0)
             wrong = run(Scenario(preset="smoke", seed=2), root=root)
             with self.assertRaises(Invalid):

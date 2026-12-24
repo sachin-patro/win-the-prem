@@ -37,19 +37,23 @@ def verify(settings, source, output):
 
     controller = Manager(settings["label"], exchange)
     result = run(sc, "model", controller, output)
-    if not result["complete"] or packet() is not end:
+    exhausted = result["failure_type"] == "attempts_exhausted"
+    if (not result["complete"] and not exhausted) or packet() is not end:
         raise BadJournal("Incomplete or extra actions")
     candidate = result["run"]
-    for name in ("manifest.json", "decisions.jsonl", "matches.jsonl", "result.json"):
+    files = ["manifest.json", "decisions.jsonl", "matches.jsonl", "result.json"]
+    if exhausted:
+        files.append("pending.json")
+    for name in files:
         expected = (output / candidate / name).read_bytes()
         if (source / candidate / name).read_bytes() != expected:
             raise BadJournal("Replay mismatch in " + name)
     baseline = run(sc, root=output)
     pair = report(output, [(candidate, baseline["run"])])["pairs"][0]
-    render(output)
-    if pair["exclusion"]:
-        print("Ineligible episode", pair["exclusion"])
+    if exhausted or pair["exclusion"]:
+        print("Incomplete episode", pair["exclusion"])
         return {"completed": 0}
+    render(output)
     reward = {"completed": 1}
     if pair["delta"] is not None:
         reward["points_above_adaptive"] = pair["delta"]
