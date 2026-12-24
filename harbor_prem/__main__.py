@@ -1,6 +1,7 @@
 """Build a self-contained Harbor task from a frozen copy of this checkout."""
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -8,7 +9,9 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 from prem.brief import DOCS, REFERENCES, assignment
+from prem.football import Invalid
 from prem.league import PRESETS, Scenario
+from prem.openrouter import add_options, options
 from prem.runner import read, save
 
 HERE = Path(__file__).resolve().parent
@@ -44,21 +47,30 @@ def build(root, scenario, label):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--agent", choices=["oracle", "nop", "offline", "codex"], default="oracle"
+        "--agent",
+        choices=["oracle", "nop", "offline", "codex", "openrouter"],
+        default="oracle",
     )
     parser.add_argument("--club", default="CHE")
     parser.add_argument("--roster", choices=["2026-27", "simulated"], default="2026-27")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--preset", choices=PRESETS, default="smoke")
     parser.add_argument("--model")
+    add_options(parser)
     parser.add_argument(
         "--build-only",
         action="store_true",
         help="Print a standalone task path without invoking Harbor",
     )
     args = parser.parse_args()
-    if args.model and args.agent != "codex":
-        parser.error("--model is only for --agent codex")
+    if args.model and args.agent not in ("codex", "openrouter"):
+        parser.error("--model requires --agent codex or openrouter")
+    try:
+        limits = options(
+            args, args.agent == "openrouter" and not args.build_only, [args.model]
+        )
+    except Invalid as exc:
+        parser.error(str(exc))
     scenario = Scenario(
         club=args.club, seed=args.seed, preset=args.preset, roster=args.roster
     )
@@ -70,6 +82,7 @@ def main():
         "nop": "No manager",
         "offline": "Offline test",
         "codex": args.model or "Codex default",
+        "openrouter": args.model,
     }[args.agent]
     if args.build_only:
         print(build(root, scenario, "Harbor manager"))
@@ -81,9 +94,13 @@ def main():
     if args.agent in ("oracle", "nop"):
         cmd.extend(["-a", args.agent])
     else:
-        agent = "SubscriptionAgent" if args.agent == "codex" else "OfflineAgent"
+        agent = {
+            "codex": "SubscriptionAgent",
+            "offline": "OfflineAgent",
+            "openrouter": "OpenRouterAgent",
+        }[args.agent]
         cmd.extend(["--agent", "harbor_prem.agent:" + agent])
-        if args.model:
+        if args.agent == "codex" and args.model:
             cmd.extend(["-m", args.model])
     env = dict(os.environ, PYTHONPATH=str(HERE.parent))
     for key in (
@@ -92,8 +109,14 @@ def main():
         "PREM_API_KEY",
         "PREM_BASE_URL",
         "OPENROUTER_API_KEY",
+        "PREM_OPENROUTER_CONFIG",
     ):
         env.pop(key, None)
+    if limits:
+        env["OPENROUTER_API_KEY"] = os.environ["OPENROUTER_API_KEY"]
+        env["PREM_OPENROUTER_CONFIG"] = json.dumps(
+            dict(model=args.model, root=str(root), **limits)
+        )
     subprocess.run(cmd, env=env, check=True)
     # Harbor may exit successfully even when a trial had an exception.
     result = next(jobs.glob("*/result.json"), None)
