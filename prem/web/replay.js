@@ -438,6 +438,12 @@ function render() {
   $("comparison").hidden = runs.length === 1;
   $("toolbar").innerHTML = matchOpen ? matchToolbar() : "";
   $("context").innerHTML = !matchOpen || scenario ? comparison() : "";
+  if (!matchOpen && data.pair?.exclusion) {
+    $("context").insertAdjacentHTML(
+      "afterbegin",
+      `<p class="summary"><b>Unscored run.</b> ${esc(data.pair.exclusion)}</p>`,
+    );
+  }
   $("tabs").innerHTML = matchOpen
     ? buttons(
         game ? ["Highlights", "Lineups"] : ["Highlights", "Decisions", "Lineups"],

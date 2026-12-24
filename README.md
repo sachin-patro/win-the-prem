@@ -128,6 +128,14 @@ ARS/FUL/IPS on 1–10, or `--panel held` on 1001–1010 only after freezing a
 comparison. Without a panel use `--seed` and `--club`. `calibrate` runs 70
 development seasons including the no-recruitment control. Allow about 400 MB.
 
+A manager must submit valid actions for at least **95% of its assigned
+decisions**. A successful correction counts as a valid decision. Only
+decisions taken over by the fallback count against the limit. With 180
+decisions, nine fallbacks are allowed and ten exclude the run. In
+`prematch` mode only kickoff decisions count. Fully delegated runs have no
+candidate score. Reports keep all completed seasons and explain exclusions.
+This provisional cutoff needs calibration against more live model runs.
+
 The adaptive manager ranks available players by rating, fitness and form,
 selects an opening plan from the scout report, avoids high pressing when
 tired or before a short turnaround, buys for depth and reacts to observed

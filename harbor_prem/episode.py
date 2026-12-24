@@ -12,6 +12,10 @@ from prem.runner import encode, read, run
 
 
 def create_server(settings, root, address):
+    # An empty journal is a real no-submission trial. A missing one means
+    # the verifier did not receive evidence from this service.
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "attempts.jsonl").touch(exist_ok=False)
     views, replies = Queue(), Queue()
 
     def exchange(view):

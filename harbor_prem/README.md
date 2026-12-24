@@ -16,7 +16,7 @@ python3 -m harbor_prem
 This runs a two-match Chelsea smoke test with Harbor's oracle. Here the oracle
 is a reference script that picks a strong available lineup and holds its
 plan. It has no knowledge of future results. The default roster is 2026/27
-and the default seed is 1. Smoke tests only measure completion.
+and the default seed is 1. Smoke tests only measure eligible completion.
 
 For a complete scored season, run
 
@@ -92,7 +92,15 @@ The verifier runs with Docker networking disabled. It uses its own copy of
 the scenario and engine, applies the recorded attempts including invalid
 submissions, and compares the manifest, decisions, match events and final
 result byte for byte. It then plays the adaptive baseline on the same seed.
-Missing evidence or a mismatch gets no credit. Agent-reported usage is
-diagnostic only. Infrastructure failures are separate from football scores.
+At least 95% of assigned decisions must be accepted on the first attempt or
+after one correction. This provisional cutoff also applies to smoke tests,
+where even one fallback exceeds the allowance. A season below the cutoff
+remains available for inspection, with the reason in the report and viewer.
+Harbor returns `completed: 0` and omits the points metric. The local
+report separately tracks whether the simulator finished the season.
+
+An empty or broken attempt journal or a replay mismatch gets no credit.
+Missing infrastructure files and unexpected verifier errors fail the trial
+without emitting a reward. Agent-reported usage is diagnostic only.
 Keep raw artifacts private during an evaluation because they include the
 seed and full game state.
