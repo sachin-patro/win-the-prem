@@ -5,23 +5,9 @@ import os
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+from .brief import BRIEF, REPLY, assignment, model_prompt, references
 from .football import Invalid, require
 from .runner import ProviderFailure, encode, scripted
-
-PROMPT = """Manage your simulated football club to maximize league points. Return exactly one JSON
-object {"action":{...},"note":"optional memory for next turn, up to 400 characters"}.
-Use only the supplied observation. No tools. In prematch submit week (integer), xi (11 IDs),
-bench (0-9 other IDs), formation (4-3-3,4-4-2,4-5-1), press (low,balanced,high),
-route (central,wide,direct), cover (left,center,right,balanced), outlet (boolean).
-Select one G and exactly the D,M,F counts in formation order. Out means weeks unavailable.
-Fit and rating are higher when better. Optionally sign one market ID via sign within budget
-and you may use it immediately. Short_rest means limited recovery before the next game.
-At touchline copy observation.stop verbatim as the string value of action.stop. Pair it
-with hold:true alone or with tactical keys, formation or
-subs:[[outgoingID,incomingID],...]. Forced injuries can be replaced now. A red leaves
-a vacancy. Do not exceed formation counts, remaining subs or windows. One window per
-stop except minute 45 is free. Score and counts are us first. Team 0 is home.
-Entries use defending side's perspective. Timeline routes use attacking side's perspective."""
 
 
 def fake_client(body):
@@ -38,6 +24,8 @@ def fake_client(body):
 
 
 class Model:
+    reply = REPLY
+
     def __init__(self, model="offline", client=None, endpoint=None):
         self.client = client or (fake_client if model == "offline" else self.request)
         self.endpoint = endpoint or os.getenv(
@@ -52,15 +40,26 @@ class Model:
         )
         self.metadata = dict(
             model=model,
-            prompt=PROMPT,
+            prompt=model_prompt(BRIEF, references(), self.reply),
             context="one observation + last note",
             max_note=400,
             max_tokens=800,
             tools=0,
             endpoint=self.endpoint if not client and model != "offline" else "offline",
         )
+        # The frozen prompt template stays identical across clubs in a panel.
+        # The manifest already records the club, roster and number of matches.
+        self.prompt = self.metadata["prompt"].replace(
+            BRIEF, "Manage the current match. Make one decision at this stop.", 1
+        )
         self.note = ""
         self.usage = dict(calls=0, tokens=0, cost=None)
+
+    def set_scenario(self, sc):
+        self.prompt = self.metadata["prompt"].replace(BRIEF, assignment(sc), 1)
+
+    def set_task(self, brief, rules):
+        self.prompt = model_prompt(brief, rules, self.reply)
 
     def request(self, body):
         headers = {"Content-Type": "application/json"}
@@ -87,7 +86,10 @@ class Model:
             model=self.metadata["model"],
             max_tokens=self.metadata["max_tokens"],
             messages=[
-                dict(role="system", content=self.metadata["prompt"]),
+                dict(
+                    role="system",
+                    content=self.prompt,
+                ),
                 dict(role="user", content=message),
             ],
         )

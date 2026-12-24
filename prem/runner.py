@@ -168,6 +168,8 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
         controller or manager == "adaptive" or sc.control == "scripted",
         "Missing controller",
     )
+    if hasattr(controller, "set_scenario"):
+        controller.set_scenario(sc)
     info = manifest(sc, manager, getattr(controller, "metadata", {}))
     folder = Path(root) / info["run"]
     if resume:

@@ -5,6 +5,8 @@ Choose the original simulated 2024/25 squads or real 2026/27 club rosters.
 Both modes simulate a new schedule, transfers and match results.
 Use Python 3.11+ from this checkout. No runtime dependencies.
 
+[Feature ideas and managerial challenges](IDEAS.md)
+
 ```sh
 python3 -m prem match --seed 9
 python3 -m prem match --snapshot protect

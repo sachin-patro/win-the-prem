@@ -69,13 +69,12 @@ def schema(obs):
 
 
 class Codex(Model):
+    reply = Model.reply + " Use null for unused fields required by the schema."
+
     def __init__(self, model=None):
         super().__init__(model or "Codex default", client=self.complete)
         self.model = model
         self.metadata["max_tokens"] = None
-        self.metadata["prompt"] += (
-            " Use null for all omitted fields. Copy the exact stop ID on a hold too."
-        )
         self.metadata.update(
             endpoint="codex exec", auth="chatgpt", reasoning="low", protocol=2
         )

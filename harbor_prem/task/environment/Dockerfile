@@ -1,3 +1,3 @@
 FROM python:3.12-slim
 WORKDIR /workspace
-COPY play.py .
+COPY play.py RULES.md ACTIONS.md GLOSSARY.md .
