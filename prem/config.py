@@ -1,6 +1,7 @@
 """Versioned simulation parameters. Regenerate snapshots after tuning."""
 
-VERSION = "1.1"
+VERSION = "1.2"
+ENGINE_CONFIG = {"1.0": "1.1", "1.1": VERSION}
 CLUBS = {
     "ARS": ("Arsenal", 84),
     "AVL": ("Aston Villa", 78),
@@ -101,7 +102,8 @@ CHANCE = dict(
 )
 INCIDENT = dict(
     yellow=0.046,
-    red=0.001,
+    red=0.0008,
+    second_booking_factor=0.12,
     knock=0.012,
     injury=0.006,
     tired=0.00014,

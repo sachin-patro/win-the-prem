@@ -92,6 +92,7 @@ class RatingsTests(unittest.TestCase):
             "paired-skills",
             lineup(self.league, "CHE", "central"),
             lineup(self.league, "MUN", "central"),
+            engine="1.0",  # Reproduce the published historical example.
         )
         old = deepcopy(real)
         old["sides"][0]["players"]["P244851"]["attributes"]["finishing"] = 64

@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
+from . import VERSION
 from .config import COACHES
 from .football import hold, opening, squad, touchline
 from .match import advance, fixture, observe, score, side, stats
@@ -12,19 +13,20 @@ SNAPSHOTS = Path(__file__).with_name("snapshots")
 SIGNALS = {"protect": "entries_against", "press": "own_third_losses", "chase": "shots"}
 
 
-def friendly(seed, plan=None):
+def friendly(seed, plan=None, *, engine=VERSION):
     sides = []
     for club, coach in [("FUL", "possession"), ("BRE", "pressing")]:
         pool = squad(seed, club)
         default = opening(dict(squad=list(pool.values()), week=1), coach=COACHES[coach])
         sides.append(side(club, pool, plan if not sides and plan else default))
-    return fixture(seed, "friendly-FUL-BRE", *sides)
+    return fixture(seed, "friendly-FUL-BRE", *sides, engine=engine)
 
 
 def freeze():
     missing = set(SIGNALS)
     for seed in range(10000):
-        m = advance(friendly(seed))
+        # Preserve the original pre-decision histories across engine revisions.
+        m = advance(friendly(seed, engine="1.0"))
         while m["minute"] < 90:
             o = observe(m)
             name = None
@@ -50,7 +52,12 @@ def freeze():
                 name = "chase"
             if name in missing:
                 (SNAPSHOTS / f"{name}.json").write_text(
-                    json.dumps(m, sort_keys=True, indent=1) + "\n"
+                    json.dumps(
+                        {k: v for k, v in m.items() if k != "engine"},
+                        sort_keys=True,
+                        indent=1,
+                    )
+                    + "\n"
                 )
                 missing.remove(name)
                 if not missing:
@@ -59,10 +66,11 @@ def freeze():
     raise RuntimeError(missing)
 
 
-def load(name):
+def load(name, *, engine=VERSION):
     if name not in SIGNALS:
         raise ValueError(name)
-    return json.loads((SNAPSHOTS / f"{name}.json").read_text())
+    state = json.loads((SNAPSHOTS / f"{name}.json").read_text())
+    return dict(state, engine=engine)
 
 
 def branch(snapshot, action, seed):

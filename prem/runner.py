@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 from statistics import mean
 
+from . import VERSION
 from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .decisions import scripted as scripted
 from .football import hold, opening, require
@@ -36,9 +37,9 @@ def strongest(obs, error):
     return opening(obs, strongest=True) if obs["phase"] == "prematch" else hold(obs)
 
 
-def manifest(sc, manager, metadata, *, attempts=MAX_ATTEMPTS):
+def manifest(sc, manager, metadata, *, attempts=MAX_ATTEMPTS, engine=VERSION):
     info = dict(
-        **sc.manifest(),
+        **sc.manifest(engine=engine),
         manager=manager,
         controller=metadata,
         attempts=attempts,
@@ -71,11 +72,17 @@ def replay(folder, verify=True):
     sc = Scenario(**info["settings"])
     require(
         info["attempts"] in (2, MAX_ATTEMPTS)
-        and manifest(sc, info["manager"], info["controller"], attempts=info["attempts"])
+        and manifest(
+            sc,
+            info["manager"],
+            info["controller"],
+            attempts=info["attempts"],
+            engine=info["engine"],
+        )
         == info,
         "Incompatible manifest",
     )
-    league = League(sc)
+    league = League(sc, engine=info["engine"])
     obs = league.observe()
     weeks = iter(lines(folder / "matches.jsonl"))
     rebuilt = folder / "matches.rebuilt"
