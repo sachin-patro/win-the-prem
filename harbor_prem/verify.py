@@ -5,6 +5,7 @@ from pathlib import Path
 
 from harbor_prem.protocol import Manager
 from prem.league import Scenario
+from prem.notebook import DOCUMENT, JOURNAL
 from prem.runner import lines, read, run, save
 from prem.study import report
 from prem.viewer import render
@@ -37,12 +38,13 @@ def verify(settings, source, output):
 
     controller = Manager(settings["label"], exchange)
     result = run(sc, "model", controller, output)
-    exhausted = result["failure_type"] == "attempts_exhausted"
+    exhausted = result["failure_type"] in ("attempts_exhausted", "notebook_limit")
     if (not result["complete"] and not exhausted) or packet() is not end:
         raise BadJournal("Incomplete or extra actions")
     candidate = result["run"]
     files = ["manifest.json", "decisions.jsonl", "matches.jsonl", "result.json"]
-    if exhausted:
+    files.extend([DOCUMENT, JOURNAL])
+    if result["pending_errors"]:
         files.append("pending.json")
     for name in files:
         expected = (output / candidate / name).read_bytes()

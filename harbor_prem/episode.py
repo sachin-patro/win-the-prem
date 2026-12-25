@@ -35,7 +35,7 @@ def create_server(settings, root, address):
             )
             if result["complete"]:
                 views.put({"done": True})
-            elif result["failure_type"] == "attempts_exhausted":
+            elif result["failure_type"] in ("attempts_exhausted", "notebook_limit"):
                 views.put(dict(done=True, completed=False, failure=result["failure"]))
             else:
                 views.put(None)
@@ -71,7 +71,7 @@ def create_server(settings, root, address):
                 return self.send_error(404)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 16384:
+                if not 0 < size <= 65536:
                     return self.send_error(413)
                 packet = json.loads(self.rfile.read(size))
                 encode(packet)

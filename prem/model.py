@@ -1,4 +1,4 @@
-"""Stateless Chat Completions transport with a bounded, manager-authored note."""
+"""Stateless Chat Completions transport with bounded manager memory."""
 
 import json
 import os
@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 from .brief import BRIEF, REPLY, assignment, model_prompt, references
 from .decisions import InvalidReply
 from .football import require
+from .notebook import DOCUMENT, MAX_NOTE, POLICY, request
 from .numbers import PLAYER_IDS
 from .runner import ProviderFailure, encode, scripted
 
@@ -44,10 +45,11 @@ class Model:
             model=model,
             player_ids=PLAYER_IDS,
             prompt=model_prompt(BRIEF, references(), self.reply),
-            context="one observation + last note + most recent rejection",
-            max_note=400,
+            context="one observation + last note + requested results at this stop + most recent rejection",
+            memory=POLICY.copy(),
+            max_note=MAX_NOTE,
             max_tokens=800,
-            tools=0,
+            tools=[DOCUMENT],
             endpoint=self.endpoint if not client and model != "offline" else "offline",
         )
         # The frozen prompt template stays identical across clubs in a panel.
@@ -55,13 +57,19 @@ class Model:
         self.prompt = self.metadata["prompt"].replace(
             BRIEF, "Manage the current match. Make one decision at this stop.", 1
         )
+        self.reset()
+
+    def reset(self):
+        self.notebook_results = []
         self.note = ""
         self.usage = dict(calls=0, tokens=0, cost=None)
 
     def set_scenario(self, sc):
+        self.reset()
         self.prompt = self.metadata["prompt"].replace(BRIEF, assignment(sc), 1)
 
     def set_task(self, brief, rules):
+        self.reset()
         self.prompt = model_prompt(brief, rules, self.reply)
 
     def request(self, body):
@@ -84,7 +92,10 @@ class Model:
             self.usage[k] = previous.get(k, self.usage[k])
 
     def payload(self, obs, error):
-        message = encode(dict(observation=obs, note=self.note, correction=error))
+        state = dict(observation=obs, note=self.note, correction=error)
+        if self.notebook_results:
+            state["notebook_results"] = self.notebook_results
+        message = encode(state)
         return dict(
             model=self.metadata["model"],
             max_tokens=self.metadata["max_tokens"],
@@ -129,8 +140,11 @@ class Model:
             encode(output)
         except (TypeError, ValueError, RecursionError) as exc:
             raise InvalidReply(
-                "Return a valid JSON object containing action and optional note", raw
+                "Return a JSON action with optional note or a standalone notebook request",
+                raw,
             ) from exc
+        if isinstance(output, dict) and "notebook" in output:
+            return request(output)
         if not isinstance(output, dict) or "action" not in output:
             raise InvalidReply(
                 'Missing top-level "action". Put the full decision inside "action" with "note" alongside it.',
@@ -139,5 +153,5 @@ class Model:
         note = output.get("note", "")
         if not isinstance(note, str):
             raise InvalidReply("Expected a string note", raw)
-        self.note = note[:400]
+        self.note = note[:MAX_NOTE]
         return output["action"]

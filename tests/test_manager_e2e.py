@@ -250,6 +250,25 @@ class ManagerCliTests(unittest.TestCase):
         self.assertEqual(week["decisions"][0]["numbered_action"]["slots"]["RB"], "4")
         self.assertEqual(week["games"][0]["starting"][0]["slots"]["RB"], "P225796")
 
+    def test_notebook_before_a_legal_hold(self):
+        self.responses = [
+            {"notebook": {"op": "append", "text": "## Plan\nHold at half time."}},
+            "legal",
+            {"notebook": {"op": "search", "find": "Hold"}},
+            lambda obs: {"action": {"stop": obs["stop"], "hold": True}},
+        ]
+        result = self.evaluate("--control", "full", preset="single")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["calls"], result["decisions"] + 2)
+        self.assertNotIn("notebook_results", self.requests[2])
+        self.assertEqual(
+            self.requests[2]["observation"], self.requests[3]["observation"]
+        )
+        self.assertEqual(
+            self.requests[3]["notebook_results"][0]["text"], "Hold at half time."
+        )
+        self.cli("replay", str(self.folder))
+
     def test_tenth_attempt_then_new_decision(self):
         self.responses = ["bad JSON", {"wrong": "wrapper"}] + [
             {"action": {"week": i}} for i in range(3, 10)

@@ -1,6 +1,7 @@
 """Paired comparisons. Never pool partial, smoke or mismatched runs."""
 
 from collections import defaultdict
+from functools import partial
 from pathlib import Path
 from random import Random
 from statistics import mean
@@ -10,6 +11,7 @@ from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .football import hold, require
 from .match import observe, validate
 from .model import Model
+from .notebook import POLICY, Notebook, NotebookLimit, stamp
 from .numbers import SquadNumbers
 from .runner import ProviderFailure, read, run, save
 from .scenarios import SIGNALS, branch, load
@@ -21,11 +23,23 @@ def check_protocol(root):
     root = Path(root)
     if (root / "report.json").is_file():
         saved = read(root / "report.json")
-        folder = saved["pairs"][0]["candidate"]
-        info = read(root / folder / "manifest.json")
+        for pair in saved["pairs"]:
+            info = read(root / pair["candidate"] / "manifest.json")
+            require(
+                info["attempts"] == MAX_ATTEMPTS and info["engine"] == VERSION,
+                "Earlier decision rules. Use a fresh results directory.",
+            )
+            check_memory(info)
+
+
+def check_memory(info):
+    if (
+        info["manager"] in ("fake", "model", "codex", "openrouter")
+        and info["settings"]["control"] != "scripted"
+    ):
         require(
-            info["attempts"] == MAX_ATTEMPTS and info["engine"] == VERSION,
-            "Earlier decision rules. Use a fresh results directory.",
+            info["controller"].get("memory") == POLICY,
+            "Different manager memory policy. Use a fresh results directory.",
         )
 
 
@@ -65,6 +79,7 @@ def paired(root, pairs):
             and not b["controller"],
             "Unpaired comparison",
         )
+        check_memory(a)
         sc = a["settings"]
         key = sc["club"], sc["seed"]
         require(key not in seen, "Duplicate pair")
@@ -287,22 +302,27 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
         obs = observe(snapshot)
         policy = controller(manager, model, budget, f"touchline/{model}/{name}")
         errors = []
+        book = Notebook()
         try:
             action, _ = decide(
                 obs,
-                policy,
+                partial(book.consult, policy, stamp(1, 1, obs)) if policy else None,
                 lambda a, state=snapshot: validate(state, 0, a),
                 SquadNumbers(),
                 errors=errors,
             )
-        except (ProviderFailure, AttemptsExhausted) as e:
+        except (ProviderFailure, AttemptsExhausted, NotebookLimit) as e:
             combined[name] = dict(
                 manager=manager,
+                controller=getattr(policy, "metadata", {}),
                 complete=False,
                 failure=str(e),
                 failure_type="provider"
                 if isinstance(e, ProviderFailure)
+                else "notebook_limit"
+                if isinstance(e, NotebookLimit)
                 else "attempts_exhausted",
+                notebook=book.events,
                 usage=policy.usage,
                 errors=errors,
                 **diagnostics(0, 0, len(errors), bool(errors)),
@@ -346,6 +366,8 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
             rows=rows,
             example_seed=example["seed"],
         )
+        if book.events:
+            example["candidate"]["decisions"][0]["notebook"] = book.events
         save(root / f"{name}.json", example)
         print(name, signal, averages)
     save(root / "touchline.json", combined)

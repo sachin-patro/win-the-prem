@@ -13,6 +13,9 @@ stop, replace the sample turn and stop with the values you received.
 python play.py '{"turn":2,"action":{"stop":"01-CHE-FUL@45","hold":true}}'
 ```
 
+{{notebook}}
+
+Include the current `turn` in every request, including notebook operations.
 Use each new turn number once. A rejected action pauses the match.
 Read `correction.previous_action` and `correction.error` and send the entire
 revised action. The first legal choice advances play. Ten rejections at the

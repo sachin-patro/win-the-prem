@@ -366,6 +366,15 @@ function pitch(a, ev, t) {
  <p>${plan(shape, a)}</p>
  <details><summary>Starting eleven and bench</summary><p>${side.xi.map((id) => player(a, id)).join(", ")}</p><p>Bench · ${side.bench.map((id) => player(a, id)).join(", ") || "None"}</p></details></div>`;
 }
+function notebook(events, title) {
+  if (!events?.length) return "";
+  return `<section class="notebook"><h3>${title}</h3>${events.map((e) => {
+    const op = e.request?.op || "Invalid request";
+    return `<details><summary>${esc(timeLabel(e.minute))} · ${esc(op)} · version ${esc(e.result.version)}</summary>
+ <b>Request</b><pre>${esc(JSON.stringify(e.request, null, 2))}</pre>
+ <b>Result</b><pre>${esc(JSON.stringify(e.result, null, 2))}</pre></details>`;
+  }).join("")}</section>`;
+}
 function decisions(w, a) {
   const ds = w.decisions,
     i = ds.findLastIndex((d) => at(d) <= minute);
@@ -392,13 +401,15 @@ function decisions(w, a) {
  ${d.fallback ? "<p>Scripted fallback used.</p>" : ""}
  ${d.note ? `<p>Manager’s note · ${esc(d.note)}</p>` : ""}
  <p>${context}</p>
+ ${notebook(d.notebook, "Manager’s notebook before this choice")}
  <details><summary>Technical details</summary><b>What the manager saw</b>${raw(o)}
  <b>Submitted action and validation</b>${raw({ action: d.numbered_action ?? d.action, errors: d.errors, note: d.note })}</details>
  <h3>What followed through ${timeLabel(end).toLowerCase()}</h3>
  ${feed(
    a.events.filter((e) => e.minute > at(d) && e.minute <= end),
    a,
- )}`;
+ )}
+ ${minute === 90 ? notebook(d.reflection, "Full-time reflection") : ""}`;
 }
 function matchCard(r) {
   const w = r.weeks[week],

@@ -62,7 +62,7 @@ def schema(obs):
         if targets:
             fields["sign"] = optional(dict(type="string", enum=targets))
         action = obj(fields)
-    else:
+    elif obs["phase"] != "full_time":
         stop = dict(type="string", enum=[obs["stop"]])
         hold = obj(dict(stop=stop, hold=dict(type="boolean", enum=[True])))
         changes = {key: optional(rule) for key, rule in fields.items()}
@@ -72,11 +72,36 @@ def schema(obs):
             slots=optional(slots),
         )
         action = dict(anyOf=[hold, obj(changes)])
-    return obj(dict(action=action, note=string))
+    notebook = obj(
+        dict(
+            op=dict(
+                type="string",
+                enum=[
+                    "read",
+                    "search",
+                    "append",
+                    "write",
+                    "replace",
+                    "reflect",
+                    "done",
+                ],
+            ),
+            find=optional(string),
+            text=optional(string),
+            offset=optional(dict(type="integer")),
+            limit=optional(dict(type="integer")),
+        )
+    )
+    if obs["phase"] == "full_time":
+        return obj(dict(notebook=notebook))
+    return obj(dict(action=optional(action), note=string, notebook=optional(notebook)))
 
 
 class Codex(Model):
-    reply = Model.reply + " Use null for unused fields required by the schema."
+    reply = (
+        Model.reply
+        + " Use null for unused action, notebook or optional fields and an empty string for unused note."
+    )
 
     def __init__(self, model=None):
         super().__init__(model or "Codex default", client=self.complete)
@@ -173,6 +198,15 @@ class Codex(Model):
             raise ProviderFailure("Missing completed Codex reply")
         try:
             response = json.loads(message)
+            if isinstance(response, dict):
+                for key in ("action", "notebook"):
+                    if response.get(key) is None:
+                        response.pop(key, None)
+                if isinstance(response.get("notebook"), dict):
+                    response["notebook"] = {
+                        k: v for k, v in response["notebook"].items() if v is not None
+                    }
+                message = json.dumps(response)
             if isinstance(response, dict) and isinstance(response.get("action"), dict):
                 response["action"] = {
                     k: v for k, v in response["action"].items() if v is not None

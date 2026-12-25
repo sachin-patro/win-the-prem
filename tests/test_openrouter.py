@@ -72,6 +72,46 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
         self.send.assert_not_called()
 
+    def test_notebook_calls_are_reserved_and_restored(self):
+        sent = []
+
+        def reply(body):
+            state = json.loads(body["messages"][-1]["content"])
+            sent.append(state)
+            data = respond(body)
+            if "notebook_results" not in state:
+                op = (
+                    dict(op="append", text="Check fitness.")
+                    if state["observation"]["week"] == 1
+                    else dict(op="read")
+                )
+                data["choices"][0]["message"]["content"] = json.dumps(dict(notebook=op))
+            return data
+
+        args = (
+            "evaluate",
+            "--manager",
+            "openrouter",
+            "--model",
+            MODEL,
+            "--preset",
+            "smoke",
+            "--control",
+            "prematch",
+            "--input-price-limit",
+            "0",
+        )
+        with patch("prem.openrouter.post", side_effect=reply):
+            with self.assertRaises(SystemExit):
+                self.cli(*args, "--max-cost-usd", "0.00325")
+            self.assertEqual(len(sent), 1)
+            self.cli(*args, "--max-cost-usd", "1", "--resume")
+        self.assertEqual(len(sent), 4)
+        self.assertNotIn("notebook_results", sent[2])
+        self.assertEqual(sent[3]["notebook_results"][0]["text"], "Check fitness.")
+        self.assertEqual(self.usage()["totals"]["cost"], 0.0004)
+        self.assertEqual(self.usage()["totals"]["calls"], 4)
+
     def test_transport_and_correction(self):
         def reply(request, timeout):
             body = json.loads(request.data)

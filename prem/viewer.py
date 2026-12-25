@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .config import CLUBS
 from .football import player, require
+from .notebook import JOURNAL
 from .numbers import PLAYER_IDS, SquadNumbers
 from .rosters import CURRENT
 from .runner import encode, lines, read
@@ -37,7 +38,12 @@ def season(folder):
     numbers = (
         SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
     )
-    for d in lines(folder / "decisions.jsonl"):
+    rows = list(lines(folder / "decisions.jsonl"))
+    if info["controller"].get("memory"):
+        for event in lines(folder / JOURNAL):
+            key = "reflection" if event["phase"] == "full_time" else "notebook"
+            rows[event["decision"] - 1].setdefault(key, []).append(event)
+    for d in rows:
         week = weeks[d["week"] - 1]
         week["decisions"].append(d)
         # Include reserves missing from the matchday squad for club news.

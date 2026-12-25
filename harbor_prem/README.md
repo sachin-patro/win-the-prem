@@ -63,8 +63,15 @@ rules in [RULES.md](../prem/manager_docs/RULES.md), the action contract in
 The Harbor shell instructions live in [instruction.md](task/instruction.md).
 The host agent takes the assignment above the workspace heading and reads
 the reference files from that task. Local model runs use the same materials.
-The structured adapters request one JSON reply per decision. The shell
+The structured adapters request one JSON reply per call. The shell
 agent sees the commands for interacting with the workspace instead.
+
+Task v4 uses the shared [manager’s notebook](../manager-notebook.md).
+Send a standalone request such as `{"turn":2,"notebook":{"op":"read","limit":300}}`
+and inspect `notebook_results` on the next turn before acting. The sidecar
+owns the Markdown document and operation history. The verifier independently
+reconstructs both from the original submissions. Rebuild exported tasks when
+updating the host agent.
 
 ## Use a ChatGPT subscription
 
@@ -84,7 +91,8 @@ if you need to resume a partially completed season.
 
 This option selects the project's custom Harbor agent. It calls the existing
 subscription-only Codex adapter on the host with the public observation,
-previous note and any validation error. The CLI runs without shell tools.
+previous note, requested notebook results and any validation error. The CLI
+runs without shell tools.
 The launcher strips API key overrides, and the adapter rejects API-key login.
 No Codex profile is mounted in Docker. Harbor's built-in `-a codex` uses a
 different setup.
