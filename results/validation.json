@@ -1,0 +1,1060 @@
+{
+  "protocol": {
+    "max_attempts": 10,
+    "player_ids": "squad-numbers-v1",
+    "max_note": 400,
+    "max_tokens": 800,
+    "prompt_template_sha256": "fadccfa403da076293e5d0e2df353f887da05034ec1cd75d616f0c298793d828"
+  },
+  "example_scenario": {
+    "roster_data": {
+      "snapshot": "2026-27-gw16",
+      "grades": 2,
+      "positions_sha256": "e119264c028dfa9e682c277096ded63d121ab60f99cf3cc4fda9b4752d55e583",
+      "ratings": "FC27",
+      "ratings_sha256": "083f31a14e30fcb4b40823886d184d90bf1a69cc914d023419a86678f32e5101",
+      "sha256": "5eb165b275952b2f8104de10deeb5e49cd885c7cd39f185609b7b4d3a71add68"
+    },
+    "version": 1,
+    "engine": "1.2",
+    "config": "1.3",
+    "calendar": 1,
+    "policy": 2,
+    "schema": 2,
+    "settings": {
+      "seed": 1,
+      "club": "ARS",
+      "preset": "standard",
+      "control": "full",
+      "budget": 45,
+      "depth": null,
+      "injury": false,
+      "noisy": false,
+      "roster": "2026-27",
+      "coaches": {
+        "ARS": "pressing",
+        "AVL": "possession",
+        "BOU": "counter",
+        "BRE": "deep",
+        "BHA": "pressing",
+        "CHE": "possession",
+        "CRY": "counter",
+        "EVE": "deep",
+        "FUL": "pressing",
+        "IPS": "possession",
+        "LIV": "counter",
+        "MCI": "deep",
+        "MUN": "pressing",
+        "NEW": "possession",
+        "NFO": "counter",
+        "TOT": "deep",
+        "COV": "pressing",
+        "HUL": "possession",
+        "LEE": "counter",
+        "SUN": "deep"
+      }
+    },
+    "weeks": 38,
+    "short_rest_before": [],
+    "coaches": {
+      "pressing": {
+        "formation": "4-3-3",
+        "press": "high",
+        "route": "wide",
+        "cover": "balanced",
+        "outlet": false
+      },
+      "possession": {
+        "formation": "4-5-1",
+        "press": "balanced",
+        "route": "central",
+        "cover": "center",
+        "outlet": false
+      },
+      "counter": {
+        "formation": "4-4-2",
+        "press": "balanced",
+        "route": "direct",
+        "cover": "balanced",
+        "outlet": true
+      },
+      "deep": {
+        "formation": "4-5-1",
+        "press": "low",
+        "route": "wide",
+        "cover": "center",
+        "outlet": true
+      }
+    }
+  },
+  "summary": {
+    "pairs": 40,
+    "points": {
+      "adaptive": 55.925,
+      "hold": 56.85,
+      "no_transfers": 50.1,
+      "strongest": 55.775,
+      "weakest": 20
+    },
+    "contrasts": {
+      "adaptive_minus_hold": {
+        "mean": -0.925,
+        "ci95": [
+          -2.1,
+          0.0
+        ],
+        "wins": 14,
+        "ties": 6
+      },
+      "adaptive_minus_no_transfers": {
+        "mean": 5.825,
+        "ci95": [
+          4.8,
+          6.75
+        ],
+        "wins": 31,
+        "ties": 6
+      },
+      "adaptive_minus_strongest": {
+        "mean": 0.15,
+        "ci95": [
+          -0.95,
+          1.4
+        ],
+        "wins": 19,
+        "ties": 4
+      },
+      "strongest_minus_weakest": {
+        "mean": 35.775,
+        "ci95": [
+          34.12,
+          37.7
+        ],
+        "wins": 40,
+        "ties": 0
+      }
+    },
+    "league": {
+      "fixtures": 3800,
+      "goals": 10037,
+      "injury": 2150,
+      "straight_red": 272,
+      "second_yellow": 196,
+      "emergency": 45
+    },
+    "different_openers": 0,
+    "different_outcomes": 0
+  },
+  "rows": [
+    {
+      "seed": 1,
+      "club": "ARS",
+      "points": {
+        "adaptive": 86,
+        "hold": 87,
+        "no_transfers": 70,
+        "strongest": 91,
+        "weakest": 54
+      },
+      "events": {},
+      "opener": [
+        1,
+        1
+      ],
+      "reversed_xi": [
+        1,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 1,
+      "club": "FUL",
+      "points": {
+        "adaptive": 33,
+        "hold": 38,
+        "no_transfers": 20,
+        "strongest": 35,
+        "weakest": 3
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 979,
+        "injury": 215,
+        "straight_red": 23,
+        "second_yellow": 25,
+        "emergency": 1
+      },
+      "opener": [
+        0,
+        2
+      ],
+      "reversed_xi": [
+        0,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 1,
+      "club": "IPS",
+      "points": {
+        "adaptive": 20,
+        "hold": 32,
+        "no_transfers": 20,
+        "strongest": 18,
+        "weakest": 4
+      },
+      "events": {},
+      "opener": [
+        1,
+        2
+      ],
+      "reversed_xi": [
+        1,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 1,
+      "club": "CHE",
+      "points": {
+        "adaptive": 75,
+        "hold": 67,
+        "no_transfers": 74,
+        "strongest": 70,
+        "weakest": 16
+      },
+      "events": {},
+      "opener": [
+        2,
+        1
+      ],
+      "reversed_xi": [
+        2,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 2,
+      "club": "ARS",
+      "points": {
+        "adaptive": 89,
+        "hold": 92,
+        "no_transfers": 85,
+        "strongest": 84,
+        "weakest": 45
+      },
+      "events": {},
+      "opener": [
+        1,
+        0
+      ],
+      "reversed_xi": [
+        1,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 2,
+      "club": "FUL",
+      "points": {
+        "adaptive": 38,
+        "hold": 37,
+        "no_transfers": 21,
+        "strongest": 35,
+        "weakest": 5
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 1002,
+        "injury": 201,
+        "second_yellow": 16,
+        "straight_red": 29,
+        "emergency": 4
+      },
+      "opener": [
+        2,
+        0
+      ],
+      "reversed_xi": [
+        2,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 2,
+      "club": "IPS",
+      "points": {
+        "adaptive": 22,
+        "hold": 20,
+        "no_transfers": 22,
+        "strongest": 30,
+        "weakest": 8
+      },
+      "events": {},
+      "opener": [
+        1,
+        0
+      ],
+      "reversed_xi": [
+        1,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 2,
+      "club": "CHE",
+      "points": {
+        "adaptive": 64,
+        "hold": 64,
+        "no_transfers": 59,
+        "strongest": 64,
+        "weakest": 18
+      },
+      "events": {},
+      "opener": [
+        4,
+        1
+      ],
+      "reversed_xi": [
+        4,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 3,
+      "club": "ARS",
+      "points": {
+        "adaptive": 96,
+        "hold": 94,
+        "no_transfers": 93,
+        "strongest": 90,
+        "weakest": 52
+      },
+      "events": {},
+      "opener": [
+        1,
+        0
+      ],
+      "reversed_xi": [
+        1,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 3,
+      "club": "FUL",
+      "points": {
+        "adaptive": 19,
+        "hold": 24,
+        "no_transfers": 10,
+        "strongest": 33,
+        "weakest": 1
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 1055,
+        "injury": 201,
+        "second_yellow": 11,
+        "emergency": 4,
+        "straight_red": 29
+      },
+      "opener": [
+        1,
+        1
+      ],
+      "reversed_xi": [
+        1,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 3,
+      "club": "IPS",
+      "points": {
+        "adaptive": 20,
+        "hold": 21,
+        "no_transfers": 21,
+        "strongest": 24,
+        "weakest": 15
+      },
+      "events": {},
+      "opener": [
+        1,
+        2
+      ],
+      "reversed_xi": [
+        1,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 3,
+      "club": "CHE",
+      "points": {
+        "adaptive": 71,
+        "hold": 68,
+        "no_transfers": 69,
+        "strongest": 69,
+        "weakest": 17
+      },
+      "events": {},
+      "opener": [
+        1,
+        1
+      ],
+      "reversed_xi": [
+        1,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 4,
+      "club": "ARS",
+      "points": {
+        "adaptive": 80,
+        "hold": 88,
+        "no_transfers": 74,
+        "strongest": 87,
+        "weakest": 52
+      },
+      "events": {},
+      "opener": [
+        5,
+        0
+      ],
+      "reversed_xi": [
+        5,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 4,
+      "club": "FUL",
+      "points": {
+        "adaptive": 44,
+        "hold": 50,
+        "no_transfers": 27,
+        "strongest": 42,
+        "weakest": 4
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 985,
+        "injury": 229,
+        "second_yellow": 27,
+        "straight_red": 26,
+        "emergency": 3
+      },
+      "opener": [
+        0,
+        0
+      ],
+      "reversed_xi": [
+        0,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 4,
+      "club": "IPS",
+      "points": {
+        "adaptive": 19,
+        "hold": 21,
+        "no_transfers": 19,
+        "strongest": 21,
+        "weakest": 14
+      },
+      "events": {},
+      "opener": [
+        0,
+        7
+      ],
+      "reversed_xi": [
+        0,
+        7
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 4,
+      "club": "CHE",
+      "points": {
+        "adaptive": 68,
+        "hold": 72,
+        "no_transfers": 63,
+        "strongest": 68,
+        "weakest": 9
+      },
+      "events": {},
+      "opener": [
+        1,
+        2
+      ],
+      "reversed_xi": [
+        1,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 5,
+      "club": "ARS",
+      "points": {
+        "adaptive": 85,
+        "hold": 87,
+        "no_transfers": 84,
+        "strongest": 84,
+        "weakest": 42
+      },
+      "events": {},
+      "opener": [
+        4,
+        2
+      ],
+      "reversed_xi": [
+        4,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 5,
+      "club": "FUL",
+      "points": {
+        "adaptive": 34,
+        "hold": 35,
+        "no_transfers": 21,
+        "strongest": 41,
+        "weakest": 4
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 966,
+        "injury": 216,
+        "second_yellow": 23,
+        "straight_red": 16,
+        "emergency": 5
+      },
+      "opener": [
+        0,
+        0
+      ],
+      "reversed_xi": [
+        0,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 5,
+      "club": "IPS",
+      "points": {
+        "adaptive": 35,
+        "hold": 42,
+        "no_transfers": 36,
+        "strongest": 31,
+        "weakest": 25
+      },
+      "events": {},
+      "opener": [
+        2,
+        1
+      ],
+      "reversed_xi": [
+        2,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 5,
+      "club": "CHE",
+      "points": {
+        "adaptive": 83,
+        "hold": 76,
+        "no_transfers": 76,
+        "strongest": 80,
+        "weakest": 16
+      },
+      "events": {},
+      "opener": [
+        1,
+        0
+      ],
+      "reversed_xi": [
+        1,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 6,
+      "club": "ARS",
+      "points": {
+        "adaptive": 95,
+        "hold": 90,
+        "no_transfers": 84,
+        "strongest": 91,
+        "weakest": 53
+      },
+      "events": {},
+      "opener": [
+        3,
+        0
+      ],
+      "reversed_xi": [
+        3,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 6,
+      "club": "FUL",
+      "points": {
+        "adaptive": 45,
+        "hold": 49,
+        "no_transfers": 25,
+        "strongest": 36,
+        "weakest": 3
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 1002,
+        "injury": 223,
+        "straight_red": 27,
+        "second_yellow": 25,
+        "emergency": 4
+      },
+      "opener": [
+        1,
+        2
+      ],
+      "reversed_xi": [
+        1,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 6,
+      "club": "IPS",
+      "points": {
+        "adaptive": 21,
+        "hold": 21,
+        "no_transfers": 18,
+        "strongest": 22,
+        "weakest": 9
+      },
+      "events": {},
+      "opener": [
+        1,
+        1
+      ],
+      "reversed_xi": [
+        1,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 6,
+      "club": "CHE",
+      "points": {
+        "adaptive": 71,
+        "hold": 70,
+        "no_transfers": 73,
+        "strongest": 73,
+        "weakest": 14
+      },
+      "events": {},
+      "opener": [
+        3,
+        4
+      ],
+      "reversed_xi": [
+        3,
+        4
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 7,
+      "club": "ARS",
+      "points": {
+        "adaptive": 94,
+        "hold": 85,
+        "no_transfers": 90,
+        "strongest": 92,
+        "weakest": 51
+      },
+      "events": {},
+      "opener": [
+        1,
+        0
+      ],
+      "reversed_xi": [
+        1,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 7,
+      "club": "FUL",
+      "points": {
+        "adaptive": 40,
+        "hold": 51,
+        "no_transfers": 28,
+        "strongest": 45,
+        "weakest": 5
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 1046,
+        "second_yellow": 19,
+        "straight_red": 29,
+        "injury": 235,
+        "emergency": 8
+      },
+      "opener": [
+        1,
+        1
+      ],
+      "reversed_xi": [
+        1,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 7,
+      "club": "IPS",
+      "points": {
+        "adaptive": 30,
+        "hold": 29,
+        "no_transfers": 28,
+        "strongest": 26,
+        "weakest": 10
+      },
+      "events": {},
+      "opener": [
+        1,
+        2
+      ],
+      "reversed_xi": [
+        1,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 7,
+      "club": "CHE",
+      "points": {
+        "adaptive": 82,
+        "hold": 77,
+        "no_transfers": 72,
+        "strongest": 83,
+        "weakest": 13
+      },
+      "events": {},
+      "opener": [
+        1,
+        1
+      ],
+      "reversed_xi": [
+        1,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 8,
+      "club": "ARS",
+      "points": {
+        "adaptive": 85,
+        "hold": 85,
+        "no_transfers": 80,
+        "strongest": 91,
+        "weakest": 57
+      },
+      "events": {},
+      "opener": [
+        2,
+        1
+      ],
+      "reversed_xi": [
+        2,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 8,
+      "club": "FUL",
+      "points": {
+        "adaptive": 36,
+        "hold": 43,
+        "no_transfers": 30,
+        "strongest": 32,
+        "weakest": 0
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 1010,
+        "injury": 209,
+        "second_yellow": 17,
+        "straight_red": 27,
+        "emergency": 4
+      },
+      "opener": [
+        0,
+        0
+      ],
+      "reversed_xi": [
+        0,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 8,
+      "club": "IPS",
+      "points": {
+        "adaptive": 21,
+        "hold": 22,
+        "no_transfers": 21,
+        "strongest": 24,
+        "weakest": 7
+      },
+      "events": {},
+      "opener": [
+        0,
+        5
+      ],
+      "reversed_xi": [
+        0,
+        5
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 8,
+      "club": "CHE",
+      "points": {
+        "adaptive": 67,
+        "hold": 67,
+        "no_transfers": 62,
+        "strongest": 67,
+        "weakest": 15
+      },
+      "events": {},
+      "opener": [
+        0,
+        1
+      ],
+      "reversed_xi": [
+        0,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 9,
+      "club": "ARS",
+      "points": {
+        "adaptive": 90,
+        "hold": 91,
+        "no_transfers": 84,
+        "strongest": 92,
+        "weakest": 44
+      },
+      "events": {},
+      "opener": [
+        5,
+        1
+      ],
+      "reversed_xi": [
+        5,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 9,
+      "club": "FUL",
+      "points": {
+        "adaptive": 33,
+        "hold": 34,
+        "no_transfers": 25,
+        "strongest": 42,
+        "weakest": 5
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 980,
+        "straight_red": 28,
+        "injury": 193,
+        "second_yellow": 19,
+        "emergency": 4
+      },
+      "opener": [
+        2,
+        1
+      ],
+      "reversed_xi": [
+        2,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 9,
+      "club": "IPS",
+      "points": {
+        "adaptive": 24,
+        "hold": 27,
+        "no_transfers": 21,
+        "strongest": 19,
+        "weakest": 10
+      },
+      "events": {},
+      "opener": [
+        2,
+        1
+      ],
+      "reversed_xi": [
+        2,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 9,
+      "club": "CHE",
+      "points": {
+        "adaptive": 86,
+        "hold": 84,
+        "no_transfers": 80,
+        "strongest": 81,
+        "weakest": 14
+      },
+      "events": {},
+      "opener": [
+        2,
+        2
+      ],
+      "reversed_xi": [
+        2,
+        2
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 10,
+      "club": "ARS",
+      "points": {
+        "adaptive": 103,
+        "hold": 103,
+        "no_transfers": 99,
+        "strongest": 89,
+        "weakest": 46
+      },
+      "events": {},
+      "opener": [
+        2,
+        0
+      ],
+      "reversed_xi": [
+        2,
+        0
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 10,
+      "club": "FUL",
+      "points": {
+        "adaptive": 34,
+        "hold": 33,
+        "no_transfers": 21,
+        "strongest": 28,
+        "weakest": 3
+      },
+      "events": {
+        "fixtures": 380,
+        "goals": 1012,
+        "injury": 228,
+        "straight_red": 38,
+        "second_yellow": 14,
+        "emergency": 8
+      },
+      "opener": [
+        1,
+        1
+      ],
+      "reversed_xi": [
+        1,
+        1
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 10,
+      "club": "IPS",
+      "points": {
+        "adaptive": 30,
+        "hold": 29,
+        "no_transfers": 30,
+        "strongest": 32,
+        "weakest": 24
+      },
+      "events": {},
+      "opener": [
+        0,
+        3
+      ],
+      "reversed_xi": [
+        0,
+        3
+      ],
+      "same_events": true
+    },
+    {
+      "seed": 10,
+      "club": "CHE",
+      "points": {
+        "adaptive": 69,
+        "hold": 69,
+        "no_transfers": 69,
+        "strongest": 69,
+        "weakest": 13
+      },
+      "events": {},
+      "opener": [
+        0,
+        2
+      ],
+      "reversed_xi": [
+        0,
+        2
+      ],
+      "same_events": true
+    }
+  ]
+}

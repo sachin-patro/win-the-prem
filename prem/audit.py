@@ -2,12 +2,15 @@
 
 import argparse
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from statistics import mean
 
 from . import match
+from .decisions import MAX_ATTEMPTS
 from .football import hold, opening, require, touchline
 from .league import DEVELOPMENT, PANEL, League, Scenario
+from .model import Model
 from .runner import commit, save
 from .study import interval
 
@@ -58,7 +61,7 @@ def opener(sc, reverse):
     while league.current["minute"] < 90:
         match.advance(league.current, hold(obs))
         obs = league.observe()
-    return obs["score"]
+    return obs["score"], league.current["events"]
 
 
 def trial(pair):
@@ -69,13 +72,16 @@ def trial(pair):
     for policy in POLICIES:
         points[policy], events = season(sc, policy)
         totals.update(events)
+    normal, events = opener(sc, False)
+    reversed_xi, reordered_events = opener(sc, True)
     return dict(
         seed=seed,
         club=club,
         points=points,
         events=dict(totals),
-        opener=opener(sc, False),
-        reversed_xi=opener(sc, True),
+        opener=normal,
+        reversed_xi=reversed_xi,
+        same_events=events == reordered_events,
     )
 
 
@@ -127,6 +133,18 @@ def summarize(rows):
     )
 
 
+def protocol():
+    """Record the shared manager contract without making any provider calls."""
+    metadata = Model().metadata
+    return dict(
+        max_attempts=MAX_ATTEMPTS,
+        player_ids=metadata["player_ids"],
+        max_note=metadata["max_note"],
+        max_tokens=metadata["max_tokens"],
+        prompt_template_sha256=sha256(metadata["prompt"].encode()).hexdigest(),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
@@ -151,6 +169,7 @@ def main():
     save(
         args.output,
         dict(
+            protocol=protocol(),
             example_scenario=Scenario(club=CLUBS[0], roster="2026-27").manifest(),
             summary=summary,
             rows=rows,

@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import mean
 from tempfile import TemporaryDirectory
 
-from prem.audit import CLUBS, POLICIES, choose, summarize
+from prem.audit import CLUBS, POLICIES, choose, protocol, summarize
 from prem.football import hold
 from prem.league import League, Scenario
 from prem.match import observe
@@ -40,6 +40,11 @@ class AuditTests(unittest.TestCase):
             )
             for r in rows:
                 self.assertEqual(set(r["points"]), set(POLICIES))
+            frozen = read(RESULTS / "validation.json")
+            self.assertEqual(study["protocol"], frozen["protocol"])
+            self.assertEqual(study["example_scenario"], frozen["example_scenario"])
+            self.assertEqual(rows, [r for r in frozen["rows"] if r["seed"] == 1])
+            self.assertTrue(all(r["same_events"] for r in rows))
             summary = study["summary"]
             self.assertEqual(summary["pairs"], len(CLUBS))
             self.assertIsNone(summary["contrasts"]["adaptive_minus_hold"]["ci95"])
@@ -124,8 +129,24 @@ class AuditTests(unittest.TestCase):
         )
 
     def test_published_statistics(self):
-        data = read(RESULTS / "quality.json")
-        self.assertEqual(summarize(data["rows"]), data["summary"])
+        for name in ("quality", "discipline", "validation"):
+            data = read(RESULTS / (name + ".json"))
+            self.assertEqual(summarize(data["rows"]), data["summary"])
+
+    def test_development_contract_and_order_invariance(self):
+        from prem.league import DEVELOPMENT, HELD_OUT
+
+        data = read(RESULTS / "validation.json")
+        self.assertEqual(data["protocol"], protocol())
+        self.assertEqual(
+            [(r["seed"], r["club"]) for r in data["rows"]],
+            [(s, c) for s in DEVELOPMENT for c in CLUBS],
+        )
+        self.assertTrue(set(DEVELOPMENT).isdisjoint(HELD_OUT))
+        self.assertTrue(all(r["same_events"] for r in data["rows"]))
+        self.assertEqual(data["summary"]["different_openers"], 0)
+        self.assertEqual(data["summary"]["different_outcomes"], 0)
+        self.assertEqual(data["summary"]["league"]["fixtures"], 3800)
 
     def test_replay_recorded_model_actions_against_holding(self):
         record = read(RESULTS / "quality-actions.json")
