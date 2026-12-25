@@ -1,7 +1,7 @@
 """Versioned simulation parameters. Regenerate snapshots after tuning."""
 
-VERSION = "1.2"
-ENGINE_CONFIG = {"1.0": "1.1", "1.1": VERSION}
+VERSION = "1.3"
+ENGINE_CONFIG = {"1.0": "1.1", "1.1": "1.2", "1.2": VERSION}
 CLUBS = {
     "ARS": ("Arsenal", 84),
     "AVL": ("Aston Villa", 78),

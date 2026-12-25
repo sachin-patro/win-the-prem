@@ -279,6 +279,7 @@ function plan(p, a) {
         balanced: "Cover both sides",
       }[p.cover],
       "outlet" in p ? (p.outlet ? "Keep a forward up" : "Drop back") : "",
+      ...Object.entries(p.slots || {}).map(([slot, id]) => esc(slot) + " · " + player(a, id)),
       ...(p.subs || []).map(([out, sub]) => player(a, sub) + " on for " + player(a, out)),
     ]
       .filter(Boolean)
@@ -334,21 +335,31 @@ function feed(list, a, full = false) {
 function pitch(a, ev, t) {
   const side = a.starting[t];
   let xi = side.xi,
+    slots = side.slots,
     shape = side.plan;
   for (const e of ev.filter((e) => e.team === t)) {
     if (e.xi) {
       xi = e.xi;
+      slots = e.slots;
       shape = e.plan;
     }
     if (["red", "injury"].includes(e.kind)) xi = xi.filter((id) => id !== e.player);
   }
+  const assigned = new Map(Object.entries(slots || {}).map(([slot, id]) => [id, slot]));
+  const roleOf = (id) => {
+    const slot = assigned.get(id);
+    if (!slot) return side.roles[id];
+    if (slot === "GK") return "G";
+    if (["LB", "LCB", "RCB", "RB"].includes(slot)) return "D";
+    return slot.endsWith("M") ? "M" : "F";
+  };
   return `<div class="lineup"><h3>${clubName(t ? a.away : a.home)} · ${esc(shape.formation)}</h3>
  <div class="pitch">${["F", "M", "D", "G"]
    .map(
      (role) =>
        `<div>${xi
-         .filter((id) => side.roles[id] === role)
-         .map((id) => `<span title="${player(a, id)}">${player(a, id).split(" ").at(-1)}</span>`)
+         .filter((id) => roleOf(id) === role)
+         .map((id) => `<span title="${player(a, id)}">${assigned.has(id) ? `<b>${esc(assigned.get(id))}</b>` : ""}${player(a, id).split(" ").at(-1)}</span>`)
          .join("")}</div>`,
    )
    .join("")}</div>

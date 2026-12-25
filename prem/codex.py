@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from .config import SHAPES, TACTICS
 from .model import Model
+from .positions import LINES
 from .runner import ProviderFailure
 
 
@@ -53,7 +54,9 @@ def schema(obs):
         for k, values in TACTICS.items()
     }
     fields["formation"] = dict(type="string", enum=list(SHAPES))
+    slots = obj({k: optional(string) for k in LINES})
     if obs["phase"] == "prematch":
+        fields["slots"] = optional(slots)
         targets = [p["id"] for p in obs["market"] if p["fee"] <= obs["budget"]]
         fields.update(week=dict(type="integer", enum=[obs["week"]]), xi=ids, bench=ids)
         if targets:
@@ -63,7 +66,11 @@ def schema(obs):
         stop = dict(type="string", enum=[obs["stop"]])
         hold = obj(dict(stop=stop, hold=dict(type="boolean", enum=[True])))
         changes = {key: optional(rule) for key, rule in fields.items()}
-        changes.update(stop=stop, subs=optional(dict(type="array", items=ids)))
+        changes.update(
+            stop=stop,
+            subs=optional(dict(type="array", items=ids)),
+            slots=optional(slots),
+        )
         action = dict(anyOf=[hold, obj(changes)])
     return obj(dict(action=action, note=string))
 
@@ -170,6 +177,11 @@ class Codex(Model):
                 response["action"] = {
                     k: v for k, v in response["action"].items() if v is not None
                 }
+                slots = response["action"].get("slots")
+                if isinstance(slots, dict):
+                    response["action"]["slots"] = {
+                        k: v for k, v in slots.items() if v is not None
+                    }
                 message = json.dumps(response)
         except ValueError:
             pass  # The common adapter accounts for malformed decisions and corrections.

@@ -36,7 +36,7 @@ def lineup(league, c, route):
         dict(league.preview(c), market=[]),
         coach=("4-3-3", "high", route, "balanced", False),
     )
-    return side(c, league.squads[c], plan)
+    return side(c, league.squads[c], plan, engine=league.engine)
 
 
 def sweep(league, case, seeds=32):
@@ -87,11 +87,12 @@ class RatingsTests(unittest.TestCase):
 
     def test_same_draw_can_change_the_score(self):
         # A selected illustrative seed. The sweep below measures average effects.
+        original = League(Scenario(club="CHE", roster=SEASON), engine="1.0")
         real = fixture(
             241,
             "paired-skills",
-            lineup(self.league, "CHE", "central"),
-            lineup(self.league, "MUN", "central"),
+            lineup(original, "CHE", "central"),
+            lineup(original, "MUN", "central"),
             engine="1.0",  # Reproduce the published historical example.
         )
         old = deepcopy(real)

@@ -57,6 +57,23 @@ cmp rebuilt.csv prem/data/fc27.csv
 The importer checks both upstream file digests. It uses the existing ID
 columns to select rows and never attempts a fuzzy match at runtime.
 
+## Primary and alternate positions
+
+[positions.csv](positions.csv) preserves primary position first, then
+distinct alternatives for all 544 reviewed matches above. Of these, 357
+have at least one alternate. Supplemental L/R foot markers are excluded.
+The 36 unmatched players have an empty list. Fictional players use broad
+roles too. Engine 1.2 records a separate position digest. The FC 27
+`positioning` attribute remains a numerical skill.
+
+Pass a fourth output path to the same importer to reproduce both files.
+
+```sh
+python3 -m prem.fc27 primary.csv supplement.csv ratings.csv positions.csv
+cmp ratings.csv prem/data/fc27.csv
+cmp positions.csv prem/data/positions.csv
+```
+
 ## Reproducing the FPL roster
 
 The versioned input to the game is the CSV. The run manifest includes the

@@ -202,6 +202,7 @@ def squad_list(args):
                 f"{p['id']:<4}{p['role']:>3} {p['rating']:>3}",
                 " ".join(f"{p['attributes'][k]:>3}" for k in keys),
                 p["name"] + (" *" if p["rating_source"] == "estimated" else ""),
+                "/".join(p["positions"]),
             )
 
 

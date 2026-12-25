@@ -7,6 +7,8 @@ from pathlib import Path
 from .football import require
 
 RATINGS = Path(__file__).with_name("data") / "fc27.csv"
+POSITIONS = RATINGS.with_name("positions.csv")
+NATURAL = frozenset("GK LB CB RB LM CM CDM CAM RM LW ST RW".split())
 # The two source schemas use distinct column names for the same attributes.
 OUTFIELD = {
     "pace": "pace",
@@ -55,7 +57,23 @@ def load():
     return ratings
 
 
-def rebuild(primary, supplement, output):
+def load_positions():
+    profiles = {}
+    for row in read_csv(POSITIONS):
+        code = row["code"]
+        names = row["positions"].split()
+        require(
+            code not in profiles
+            and names
+            and len(set(names)) == len(names)
+            and set(names) <= NATURAL,
+            "Invalid player positions",
+        )
+        profiles[code] = names
+    return profiles
+
+
+def rebuild(primary, supplement, output, positions_output=None):
     """Reuse reviewed identity columns. Fail if either upstream version changes."""
     for path, digest in (
         (primary, "e2fe9d848fa21b04f0b76d851a94ad2d44b8a8c695bc202d4e0f1f5843db1264"),
@@ -69,6 +87,7 @@ def rebuild(primary, supplement, output):
         )
     ids = {x["ea_id"]: x["code"] for x in read_csv(RATINGS) if x["ea_id"]}
     records = {}
+    positions = {}
     for p in read_csv(primary):
         i = p["player_id"]
         if i not in ids:
@@ -77,6 +96,7 @@ def rebuild(primary, supplement, output):
             p["edition"] == "fc27" and p["gender"] == "Men's Football",
             "Wrong edition or competition",
         )
+        positions[i] = [p["position"], *p["alternate_positions"].split()]
         fields = KEEPERS if p["position"] == "GK" else OUTFIELD
         require(i not in records, "Duplicate source identity")
         records[i] = dict(
@@ -91,6 +111,15 @@ def rebuild(primary, supplement, output):
         if SUPPLEMENT.get(i) != p["stats_id"]:
             continue
         require(i not in records and i in ids, "Unexpected supplemental record")
+        # The supplemental export can put a foot marker in the final alternate column.
+        positions[i] = [
+            p["position"],
+            *[
+                p[k]
+                for k in ("position_alt", "position_alt_2", "position_alt_3")
+                if p[k] not in ("", "L", "R")
+            ],
+        ]
         records[i] = dict(
             code=ids[i],
             ea_id=i,
@@ -103,6 +132,13 @@ def rebuild(primary, supplement, output):
         writer = csv.DictWriter(f, COLUMNS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(records[i] for i in ids)
+    if positions_output:
+        with positions_output.open("w", encoding="utf-8", newline="") as f:
+            positions_csv = csv.writer(f, lineterminator="\n")
+            positions_csv.writerow(["code", "positions"])
+            for i, code in ids.items():
+                require(set(positions[i]) <= NATURAL, "Unknown position")
+                positions_csv.writerow([code, " ".join(dict.fromkeys(positions[i]))])
 
 
 if __name__ == "__main__":

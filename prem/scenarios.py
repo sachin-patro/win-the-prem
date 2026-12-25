@@ -4,7 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from . import VERSION
+from . import VERSION, positions
 from .config import COACHES
 from .football import hold, opening, squad, touchline
 from .match import advance, fixture, observe, score, side, stats
@@ -18,7 +18,9 @@ def friendly(seed, plan=None, *, engine=VERSION):
     for club, coach in [("FUL", "possession"), ("BRE", "pressing")]:
         pool = squad(seed, club)
         default = opening(dict(squad=list(pool.values()), week=1), coach=COACHES[coach])
-        sides.append(side(club, pool, plan if not sides and plan else default))
+        sides.append(
+            side(club, pool, plan if not sides and plan else default, engine=engine)
+        )
     return fixture(seed, "friendly-FUL-BRE", *sides, engine=engine)
 
 
@@ -70,6 +72,9 @@ def load(name, *, engine=VERSION):
     if name not in SIGNALS:
         raise ValueError(name)
     state = json.loads((SNAPSHOTS / f"{name}.json").read_text())
+    if engine == "1.2":
+        for team in state["sides"]:
+            positions.deploy(team, {})
     return dict(state, engine=engine)
 
 

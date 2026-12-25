@@ -178,26 +178,37 @@ def generated_profile(player):
     player["rating_source"] = "generated"
 
 
-def roster_id():
+def roster_id(*, positions=True):
     return dict(
         snapshot="2026-27-gw16",
         grades=2,
+        **(
+            {"positions_sha256": sha256(fc27.POSITIONS.read_bytes()).hexdigest()}
+            if positions
+            else {}
+        ),
         ratings="FC27",
         ratings_sha256=sha256(fc27.RATINGS.read_bytes()).hexdigest(),
         sha256=sha256(SOURCE.read_bytes()).hexdigest(),
     )
 
 
-def squads(managed, depth):
+def squads(managed, depth, *, positions=True):
     teams = {c: [] for c in CURRENT}
     rows = list(fc27.read_csv(SOURCE))
     ratings = fc27.load()
     require(
         ratings.keys() <= {p["code"] for p in rows}, "Rating without a roster entry"
     )
+    profiles = fc27.load_positions() if positions else {}
+    if positions:
+        require(profiles.keys() == ratings.keys(), "Missing FC 27 positions")
     reserves = reserve_grades(rows, ratings)
     for row in rows:
-        teams[row["club"]].append(profile(row, ratings, reserves))
+        player = profile(row, ratings, reserves)
+        if positions:
+            player["positions"] = profiles.get(row["code"], [])
+        teams[row["club"]].append(player)
     pools = {}
     for c, players in teams.items():
         players.sort(key=lambda p: -p["rating"])

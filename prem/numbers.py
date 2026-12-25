@@ -36,6 +36,8 @@ class SquadNumbers:
             return self.opponents[pid]
 
         def replace(value, field=None):
+            if field == "slots" and isinstance(value, dict):
+                return {slot: number(i) for slot, i in value.items()}
             if isinstance(value, dict):
                 return {k: replace(v, k) for k, v in value.items()}
             if isinstance(value, list):
@@ -68,6 +70,8 @@ class SquadNumbers:
             return self.players[str(value)]
 
         result = action.copy()
+        if isinstance(result.get("slots"), dict):
+            result["slots"] = {k: player(v) for k, v in result["slots"].items()}
         for field in ("xi", "bench"):
             if isinstance(result.get(field), list):
                 result[field] = [player(v) for v in result[field]]
