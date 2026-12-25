@@ -91,6 +91,18 @@ class AuditTests(unittest.TestCase):
             cards = Counter(
                 e["second"] for g in games for e in g["events"] if e["kind"] == "red"
             )
+            # A fixed development season must include both causes and catch a
+            # return to the original ~190 dismissals per 380 matches.
+            self.assertGreater(cards[True], 0)
+            self.assertGreater(cards[False], 0)
+            self.assertLess(sum(cards.values()), 100)
+            for game in games:
+                booked = set()
+                for event in game["events"]:
+                    if event["kind"] == "yellow":
+                        booked.add(event["player"])
+                    elif event["kind"] == "red" and event["second"]:
+                        self.assertIn(event["player"], booked)
             self.assertEqual(summary["league"]["second_yellow"], cards[True])
             self.assertEqual(summary["league"]["straight_red"], cards[False])
             self.assertEqual(
@@ -119,7 +131,7 @@ class AuditTests(unittest.TestCase):
         record = read(RESULTS / "quality-actions.json")
         self.assertEqual(record["scenarios"].keys(), SIGNALS.keys())
         for case, data in record["scenarios"].items():
-            snapshot = load(case)
+            snapshot = load(case, engine="1.0")
             obs = observe(snapshot)
             self.assertEqual(data["signal"], SIGNALS[case])
             for side, choice in enumerate((data["action"], hold(obs))):

@@ -119,7 +119,7 @@ player is called up only when injuries leave no legal formation.
 
 ## Benchmark
 
-[Benchmark quality audit](results/quality.md) · [Development results, uncertainty and example decisions](results/README.md)
+[Disciplinary calibration](results/discipline.md) · [Benchmark quality audit](results/quality.md) · [Development results, uncertainty and example decisions](results/README.md)
 
 ```sh
 python3 -m prem evaluate --manager strongest --root runs/paired

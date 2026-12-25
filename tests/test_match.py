@@ -2,7 +2,7 @@ import unittest
 from copy import deepcopy
 
 from prem.football import Invalid, hold, touchline
-from prem.match import advance, observe, score, stops
+from prem.match import advance, card, observe, score, stops
 from prem.scenarios import branch, friendly, load
 
 
@@ -12,6 +12,17 @@ class MatchTests(unittest.TestCase):
         with self.assertRaises(Invalid):
             advance(m, action)
         self.assertEqual(m, before)
+
+    def test_dismissal_cause_and_repeat_booking_risk(self):
+        for high in (True, False):
+            self.assertEqual(card(0.0001, True, high), ("red", False))
+            self.assertEqual(card(0.0001, False, high), ("red", False))
+            self.assertEqual(card(0.003, True, high), ("red", True))
+            self.assertEqual(card(0.02, False, high), ("yellow", False))
+            self.assertIsNone(card(0.02, True, high))
+            self.assertEqual(card(0.02, True, high, "1.0"), ("red", True))
+        self.assertIsNone(card(0.007, True, False))
+        self.assertEqual(card(0.007, True, True), ("red", True))
 
     def test_reactions(self):
         m = load("chase")

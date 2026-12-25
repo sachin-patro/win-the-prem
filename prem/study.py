@@ -5,6 +5,7 @@ from pathlib import Path
 from random import Random
 from statistics import mean
 
+from . import VERSION
 from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .football import hold, require
 from .match import observe, validate
@@ -21,8 +22,9 @@ def check_protocol(root):
     if (root / "report.json").is_file():
         saved = read(root / "report.json")
         folder = saved["pairs"][0]["candidate"]
+        info = read(root / folder / "manifest.json")
         require(
-            read(root / folder / "manifest.json")["attempts"] == MAX_ATTEMPTS,
+            info["attempts"] == MAX_ATTEMPTS and info["engine"] == VERSION,
             "Earlier decision rules. Use a fresh results directory.",
         )
 
@@ -82,7 +84,8 @@ def paired(root, pairs):
         )
         delta = None
         require(
-            a["attempts"] == MAX_ATTEMPTS, "Use the saved report for legacy results"
+            a["attempts"] == MAX_ATTEMPTS and a["engine"] == VERSION,
+            "Use the saved report for legacy results",
         )
         exclusion = None
         if not c["complete"]:

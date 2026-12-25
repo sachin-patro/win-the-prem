@@ -185,10 +185,11 @@ class ManagerCliTests(unittest.TestCase):
 
     def test_live_formation_feedback_uses_proposed_subs_with_ten_players(self):
         def swap(obs):
-            return {"action": dict(stop=obs["stop"], subs=[[15, 8]])}
+            return {"action": dict(stop=obs["stop"], subs=[[15, 9], [5, 11]])}
 
         self.responses = [lambda obs: {"action": scripted(obs)}, swap]
-        result = self.evaluate("--control", "full")
+        result = self.evaluate("--control", "full", "--seed", "108")
+        self.assertIn("red", self.requests[1]["observation"]["reasons"])
         self.assertTrue(result["complete"])
         self.assertEqual(result["invalid"], 1)
         before, retry = self.requests[1:3]
@@ -197,7 +198,7 @@ class ManagerCliTests(unittest.TestCase):
         self.assertIn("F (3/2)", error)
         self.assertIn("#8 Pedro Neto", error)
         self.assertNotIn("#15 ", error)
-        self.assertNotIn("#4 Reece James", error)
+        self.assertNotIn("#6 João Pedro", error)
         self.assertIn("Vacancies", error)
         self.assertEqual(error.count("#"), 10)
         self.assertIsNone(self.requests[3]["correction"])

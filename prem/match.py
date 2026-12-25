@@ -4,6 +4,7 @@ import hashlib
 import struct
 from copy import deepcopy
 
+from . import VERSION
 from .config import ATTRIBUTES, TACTICS
 from .config import BALL as B
 from .config import BUILD as A
@@ -33,8 +34,9 @@ def side(club, squad, plan):
     )
 
 
-def fixture(seed, fid, home, away, managed=0):
+def fixture(seed, fid, home, away, managed=0, *, engine=VERSION):
     return dict(
+        engine=engine,
         seed=seed,
         id=fid,
         sides=[home, away],
@@ -323,6 +325,20 @@ def pick(group, draw):
     return group[int(draw * len(group))]
 
 
+def card(draw, booked, high, engine=VERSION):
+    """Partition one challenge draw without changing the injury or possession streams."""
+    yellow = I["yellow"] + high * I["high"]
+    if engine == "1.0":
+        # Old event logs flagged every dismissal of a booked player as a second yellow.
+        if draw < 0.001 + I["yellow"] + high * I["high"]:
+            return ("red" if draw < 0.001 or booked else "yellow", booked)
+    elif draw < I["red"]:
+        return "red", False
+    elif draw < I["red"] + yellow * (I["second_booking_factor"] if booked else 1):
+        return ("red" if booked else "yellow", booked)
+    return None
+
+
 def possession(m, previous):
     # Indexed independent draws: no branching consumes the next event's stream.
     key = f"{m['seed']}|{m['id']}|{m['minute']}".encode()
@@ -458,19 +474,13 @@ def possession(m, previous):
     # One incident draw on this challenge. Keepers are protected from removals.
     victims = defn["D"] + defn["M"] + defn["F"]
     runners = atk["M"] + atk["D"] + atk["F"]
-    if victims and d[10] < I["red"] + I["yellow"] + high * I["high"]:
-        p = pick(victims, d[11])
-        red = d[10] < I["red"] or p["yellow"]
-        log(
-            m,
-            1 - t,
-            "red" if red else "yellow",
-            player=p["id"],
-            second=p["yellow"],
-            lane=REVERSE[route],
-        )
+    p = pick(victims, d[11]) if victims else None
+    sanction = card(d[10], p["yellow"], high, m["engine"]) if p else None
+    if sanction:
+        kind, second = sanction
+        log(m, 1 - t, kind, player=p["id"], second=second, lane=REVERSE[route])
         p["yellow"] = True
-        if red:
+        if kind == "red":
             m["sides"][1 - t]["xi"].remove(p["id"])
     elif runners:
         p = pick(runners, d[12])

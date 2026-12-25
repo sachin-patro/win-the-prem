@@ -81,7 +81,8 @@ class Scenario:
     def short(self):
         return SHORT if self.preset == "congested" else ()
 
-    def manifest(self):
+    def manifest(self, *, engine=VERSION):
+        require(engine in config.ENGINE_CONFIG, "Unknown match engine")
         settings = asdict(self)
         extra = {}
         if self.roster == "simulated":
@@ -92,8 +93,8 @@ class Scenario:
         return dict(
             **extra,
             version=1,
-            engine=VERSION,
-            config=config.VERSION,
+            engine=engine,
+            config=config.ENGINE_CONFIG[engine],
             calendar=1,
             policy=2,
             schema=1,
@@ -143,7 +144,8 @@ def standings(results, clubs=CLUBS):
 
 
 class League:
-    def __init__(self, scenario=None):
+    def __init__(self, scenario=None, *, engine=VERSION):
+        self.engine = engine
         scenario = scenario or Scenario()
         self.sc = deepcopy(scenario)
         self.clubs = scenario.clubs
@@ -321,7 +323,11 @@ class League:
         if self.sc.roster == rosters.SEASON:
             for team, record in zip(sides, self.games[fid]["starting"], strict=True):
                 record["names"] = {i: p["name"] for i, p in team["players"].items()}
-        return match.advance(match.fixture(self.sc.seed, fid, *sides, managed=managed))
+        return match.advance(
+            match.fixture(
+                self.sc.seed, fid, *sides, managed=managed, engine=self.engine
+            )
+        )
 
     def submit_matchweek(self, plan):
         require(not self.done and self.current is None, "Not a matchweek decision")
