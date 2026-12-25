@@ -620,7 +620,13 @@ pre {
   justify-content: space-evenly;
   gap: 4px;
 }
+.pitch span b {
+  display: block;
+  color: #98ebc1;
+  font-size: 10px;
+}
 .pitch span {
+  overflow-wrap: anywhere;
   font-size: 12px;
   text-align: center;
   font-weight: 600;

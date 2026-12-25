@@ -10,6 +10,8 @@ from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
+from prem.league import Scenario
+from prem.study import evaluate
 from prem.viewer import data, render
 
 
@@ -28,6 +30,11 @@ def check(page, root):
         assert not errors, errors
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+    evaluate(
+        root / "positions",
+        [Scenario(club="CHE", roster="2026-27", preset="single")],
+        "fake",
+    )
     for width in (390, 1200):
         page.set_viewport_size({"width": width, "height": 860})
         open_replay("paired")
@@ -59,6 +66,15 @@ def check(page, root):
         click("← Back to overview")
         click("Club")
 
+        open_replay("positions")
+        page.locator(".point").first.click()
+        click("Lineups")
+        click("Kickoff")
+        positions = page.locator(".pitch").first.locator("b").all_text_contents()
+        assert len(positions) == 11 and {"RB", "LB", "GK"}.issubset(positions), (
+            positions
+        )
+        click("Full time")
         open_replay("touchline")
         page.locator("#compare").check()
         for i in range(3):

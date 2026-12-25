@@ -35,6 +35,8 @@ class CodexTests(unittest.TestCase):
                 json.loads(Path(opts["cwd"], "action.json").read_text()), schema(obs)
             )
             choice = scripted(obs)
+            if obs["phase"] == "prematch":
+                choice["slots"] = {"GK": choice["xi"][0], "RB": None}
             if "stop" in choice:
                 choice.setdefault("formation", None)
             message = json.dumps(dict(action=choice, note="Review the next game."))
@@ -78,6 +80,7 @@ class CodexTests(unittest.TestCase):
         league = League(Scenario(budget=12))
         obs = league.observe()
         props = schema(obs)["properties"]["action"]["properties"]
+        self.assertIn("slots", props)
         self.assertEqual(props["sign"]["anyOf"][0]["enum"], [obs["market"][0]["id"]])
         live = league.submit_matchweek(scripted(obs))
         hold, change = schema(live)["properties"]["action"]["anyOf"]

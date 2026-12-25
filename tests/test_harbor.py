@@ -145,10 +145,13 @@ class HarborTests(unittest.TestCase):
                             view["correction"]["previous_action"], {"week": turn}
                         )
                     while not view["done"]:
+                        action = scripted(view["observation"])
+                        if view["turn"] == 10:
+                            action["slots"] = {"RB": "4"}
                         view = play(
                             dict(
                                 turn=view["turn"],
-                                action=scripted(view["observation"]),
+                                action=action,
                                 cost=0.001,
                                 latency_ms=400,
                             )

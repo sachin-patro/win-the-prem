@@ -196,9 +196,9 @@ class ManagerCliTests(unittest.TestCase):
         self.assertEqual(before["observation"], retry["observation"])
         error = retry["correction"]["error"]
         self.assertIn("F (3/2)", error)
-        self.assertIn("#8 Pedro Neto", error)
+        self.assertIn("#9 Danny Welbeck", error)
         self.assertNotIn("#15 ", error)
-        self.assertNotIn("#6 João Pedro", error)
+        self.assertNotIn("#8 Pedro Neto", error)
         self.assertIn("Vacancies", error)
         self.assertEqual(error.count("#"), 10)
         self.assertIsNone(self.requests[3]["correction"])
@@ -219,6 +219,36 @@ class ManagerCliTests(unittest.TestCase):
             self.cli("replay", str(folder))
         self.cli("view", str(self.root))
         self.assertTrue((self.root / "replay.html").is_file())
+
+    def test_slot_correction_substitution_and_replay(self):
+        def kickoff(obs):
+            return {"action": dict(scripted(obs), slots={"RB": 4, "LB": "7"})}
+
+        def revise(obs):
+            return {"action": dict(stop=obs["stop"], subs=[[4, 13]], slots={"RB": 13})}
+
+        self.responses = [
+            lambda obs: {"action": dict(scripted(obs), slots={"RB": 2})},
+            kickoff,
+            revise,
+        ]
+        r = self.evaluate("--control", "full", preset="single")
+        self.assertTrue(r["complete"])
+        self.assertEqual(r["invalid"], 1)
+        first, retry, live, changed = self.requests[:4]
+        self.assertEqual(first["observation"], retry["observation"])
+        self.assertIn("goalkeeper", retry["correction"]["error"])
+        for request, number in ((live, "4"), (changed, "13")):
+            xi = request["observation"]["xi"]
+            self.assertEqual(next(p["id"] for p in xi if p["slot"] == "RB"), number)
+            self.assertNotRegex(encode(request), r"P[0-9]{4,}|CHET1-")
+        self.cli("replay", str(self.folder))
+        self.cli("view", str(self.root))
+        from prem.viewer import season
+
+        week = season(self.folder)["weeks"][0]
+        self.assertEqual(week["decisions"][0]["numbered_action"]["slots"]["RB"], "4")
+        self.assertEqual(week["games"][0]["starting"][0]["slots"]["RB"], "P225796")
 
     def test_tenth_attempt_then_new_decision(self):
         self.responses = ["bad JSON", {"wrong": "wrapper"}] + [

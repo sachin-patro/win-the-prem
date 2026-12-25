@@ -102,6 +102,13 @@ cover (left/center/right/balanced) and outlet (boolean). At a stop send its
 stop ID and any changes or hold. Match scores are us first. Events use 0 for
 home and 1 for away. Entry counts use the defending side's perspective.
 
+Engine 1.2 supports [named positions](prem/manager_docs/ACTIONS.md#player-positions)
+at kickoff and during play. For example, `"slots":{"RB":"4"}` puts squad
+number 4 at right-back. Leave slots out to use deterministic placement.
+Reordering a list alone has no tactical effect. Position costs of 0, 1
+and 5 effective skill points for primary, alternate and unfamiliar positions
+are simulation assumptions. Player ratings stay unchanged.
+
 | Preset | Weeks | Difference from standard |
 | --- | --- | --- |
 | standard | 38 | Fulham, 24 players, £45m, normal scouting and availability, 34 fitness recovered per week |
