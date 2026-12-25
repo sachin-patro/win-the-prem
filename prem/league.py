@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass
 from random import Random
 
-from . import VERSION, config, match, rosters
+from . import VERSION, config, match, positions, rosters
 from .config import CLUBS, COACHES, FATIGUE, SHAPES, SQUAD, TACTICS
 from .football import check_selection, fields, opening, player, require, squad
 
@@ -89,7 +89,7 @@ class Scenario:
             # Preserve the v1 manifest and run IDs for published comparisons.
             del settings["roster"]
         else:
-            extra["roster_data"] = rosters.roster_id()
+            extra["roster_data"] = rosters.roster_id(positions=engine == "1.2")
         return dict(
             **extra,
             version=1,
@@ -97,7 +97,7 @@ class Scenario:
             config=config.ENGINE_CONFIG[engine],
             calendar=1,
             policy=2,
-            schema=1,
+            schema=2 if engine == "1.2" else 1,
             settings=settings,
             weeks=self.weeks,
             short_rest_before=list(self.short),
@@ -152,7 +152,7 @@ class League:
         self.calendar = schedule(scenario.seed, self.clubs)
         self.club = scenario.club
         self.squads = (
-            rosters.squads(self.club, scenario.depth)
+            rosters.squads(self.club, scenario.depth, positions=engine == "1.2")
             if scenario.roster == rosters.SEASON
             else {
                 c: squad(
@@ -277,7 +277,11 @@ class League:
         )
 
     def validate_plan(self, c, plan):
-        fields(plan, ["week", "xi", "bench", "formation", *TACTICS], ["sign"])
+        fields(
+            plan,
+            ["week", "xi", "bench", "formation", *TACTICS],
+            ["sign", "slots"] if self.engine == "1.2" else ["sign"],
+        )
         require(type(plan["week"]) is int and plan["week"] == self.week, "Wrong week")
         pool = {i: p for i, p in self.squads[c].items() if not p["out"]}
         target = plan.get("sign")
@@ -290,7 +294,9 @@ class League:
             p, offer = offers[target]
             require(offer["fee"] <= self.budgets[c], "Over budget")
             pool[target] = p
-        check_selection(plan, pool)
+        check_selection(plan, pool, explicit="slots" in plan)
+        if "slots" in plan:
+            positions.assign(plan["formation"], plan["xi"], pool, plan["slots"])
 
     def prepare(self, c, plan=None):
         if plan is None:
@@ -300,7 +306,7 @@ class League:
             self.squads[c][p["id"]] = p
             self.budgets[c] -= offer["fee"]
             self.signings.append(dict(week=self.week, club=c, **offer))
-        return match.side(c, self.squads[c], plan)
+        return match.side(c, self.squads[c], plan, engine=self.engine)
 
     def kickoff(self, h, a, plan=None):
         managed = (h, a).index(self.club) if self.club in (h, a) else None
@@ -315,6 +321,7 @@ class League:
                     xi=s["xi"][:],
                     bench=s["bench"][:],
                     plan=s["plan"].copy(),
+                    **({"slots": positions.active(s)} if self.engine == "1.2" else {}),
                     roles={i: p["role"] for i, p in s["players"].items()},
                 )
                 for s in sides

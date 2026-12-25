@@ -50,7 +50,7 @@ def shape_ok(shape, players):
     )
 
 
-def check_selection(plan, available):
+def check_selection(plan, available, *, explicit=False):
     xi, bench = plan["xi"], plan["bench"]
     ids(xi)
     ids(bench)
@@ -60,7 +60,7 @@ def check_selection(plan, available):
     )
     require(set(xi + bench) <= available.keys(), "Player unavailable")
     require(
-        shape_ok(plan["formation"], [available[i] for i in xi]),
+        explicit or shape_ok(plan["formation"], [available[i] for i in xi]),
         "XI does not match formation",
     )
     tactics(plan, True)

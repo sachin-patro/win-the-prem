@@ -4,7 +4,7 @@ import hashlib
 import struct
 from copy import deepcopy
 
-from . import VERSION
+from . import VERSION, positions
 from .config import ATTRIBUTES, TACTICS
 from .config import BALL as B
 from .config import BUILD as A
@@ -17,9 +17,9 @@ STOPS = (45, 60, 75)
 REVERSE = {"left": "right", "center": "center", "right": "left", "direct": "center"}
 
 
-def side(club, squad, plan):
+def side(club, squad, plan, *, engine=VERSION):
     players = {i: dict(squad[i], yellow=False) for i in plan["xi"] + plan["bench"]}
-    return dict(
+    team = dict(
         club=club,
         players=players,
         xi=plan["xi"][:],
@@ -32,6 +32,10 @@ def side(club, squad, plan):
         last=0,
         played={i: 0 for i in players},
     )
+    if engine == "1.2":
+        positions.deploy(team, plan.get("slots", {}))
+        team["bench"].sort()
+    return team
 
 
 def fixture(seed, fid, home, away, managed=0, *, engine=VERSION):
@@ -95,7 +99,18 @@ def public_player(p):
         rating=p["rating"],
         fit=round(p["fit"], 1),
         yellow=p["yellow"],
-        **{k: p[k] for k in ("generated", "peak_kmh", "rating_source") if k in p},
+        **({"positions": p["positions"][:]} if "positions" in p else {}),
+        **{
+            k: p[k]
+            for k in (
+                "generated",
+                "peak_kmh",
+                "rating_source",
+                "slot",
+                "position_penalty",
+            )
+            if k in p
+        },
         **(
             {"name": p["name"], "attributes": p["attributes"].copy()}
             if "attributes" in p
@@ -148,7 +163,10 @@ def observe(m, t=None):
 
 
 def validate(m, t, action):
-    fields(action, ["stop"], ["hold", "subs", "formation", *TACTICS])
+    optional = ["hold", "subs", "formation", *TACTICS]
+    if m["engine"] == "1.2":
+        optional.append("slots")
+    fields(action, ["stop"], optional)
     require(
         str(t) in m["waiting"] and action["stop"] == f"{m['id']}@{m['minute']}",
         "Stale or unexpected stop",
@@ -183,6 +201,10 @@ def validate(m, t, action):
         xi.append(on)
     ids([i for pair in subs for i in pair])
     shape = action.get("formation", us["plan"]["formation"])
+    if "slots" in action:
+        require(action["slots"], "Assign at least one slot or omit slots")
+        positions.assign(shape, xi, us["players"], action["slots"], live=True)
+        return
     require(
         shape_ok(shape, [us["players"][i] for i in xi]),
         "Reshuffle does not fit formation",
@@ -200,6 +222,8 @@ def apply(m, t, action, kind="change"):
     us["subs"] -= len(subs)
     us["windows"] -= int(bool(subs) and m["minute"] != 45)
     us["plan"].update({k: v for k, v in action.items() if k in us["plan"]})
+    if m["engine"] == "1.2" and (subs or "formation" in action or "slots" in action):
+        positions.deploy(us, action.get("slots", {}))
     vacant = [i for i in us["forced"] if not any(i == pair[0] for pair in subs)]
     us["forced"].clear()
     us["last"] = m["minute"]
@@ -212,6 +236,7 @@ def apply(m, t, action, kind="change"):
             subs=deepcopy(subs),
             xi=us["xi"][:],
             vacant=vacant,
+            **({"slots": positions.active(us)} if m["engine"] == "1.2" else {}),
         )
 
 
@@ -240,7 +265,7 @@ def skill(p, attribute=None):
         rating += ATTRIBUTES["blend"] * (
             p["attributes"].get(attribute, rating) - rating
         )
-    return rating - (100 - p["fit"]) * F["skill_loss"]
+    return rating - p.get("position_penalty", 0) - (100 - p["fit"]) * F["skill_loss"]
 
 
 def drain(m, t):
@@ -404,13 +429,13 @@ def possession(m, previous):
         defenders = defn["D"]
         lane = REVERSE[route]
         shade = b["cover"]
-        channel = (
-            defenders
-            if lane == "center"
-            else defenders[:1]
-            if lane == "left"
-            else defenders[-1:]
-        )
+        if lane == "center":
+            channel = defenders
+        elif m["engine"] == "1.2":
+            wide_slot = "LB" if lane == "left" else "RB"
+            channel = [p for p in defenders if p["slot"] == wide_slot]
+        else:
+            channel = defenders[:1] if lane == "left" else defenders[-1:]
         quality = mean(channel, "defending")
         pressure = (
             A["shade"] if shade == lane else -A["gap"] if shade != "balanced" else 0
