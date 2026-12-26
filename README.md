@@ -1,21 +1,14 @@
-![Win the Prem. Can an AI manage a Premier League club?](docs/images/banner.svg)
+<p align="center"><img align="top" src="docs/images/front.svg" width="100%" alt="Win the Prem. Can an AI manage a Premier League club? A simulated final table with Chelsea fourth on 80 points."><br><a href="#run-it"><img align="top" src="docs/images/key-run.svg" width="25%" alt="Run it"></a><a href="#models"><img align="top" src="docs/images/key-models.svg" width="25%" alt="Models"></a><a href="#scoring"><img align="top" src="docs/images/key-scoring.svg" width="25%" alt="Scoring"></a><a href="#docs"><img align="top" src="docs/images/key-docs.svg" width="25%" alt="Docs"></a></p>
 
-**A benchmark where an AI model manages one Premier League club for a full 38-match season.**
+**Win the Prem is a benchmark.** An AI model manages one Premier League club for
+a full 38-match season. It picks the team, sets the tactics, signs players and
+makes changes during matches.
 
-The model picks the team, sets the tactics, signs players and reacts from the
-touchline. Its score is the league points it wins above a scripted manager
-given the same club, the same fixtures and the same random seed.
+Squads and fixtures are from the real 2026/27 season. Every result is simulated.
 
-![One matchweek: pick a team, make changes at 45, 60 and 75 minutes, then read the report at full time](docs/images/match.svg)
+## Run it
 
-- **Real squads, real fixtures.** All 20 clubs, 580 players and 380 matches of the 2026/27 season. Every result is simulated.
-- **Choices carry over.** Fatigue, injuries, form and transfer money follow the club from week to week.
-- **The model keeps a notebook.** It can write down what it learns and read it back before every decision.
-- **Every season can be replayed.** Go back to any match and see what the model chose and what happened next.
-
-## Quickstart
-
-You need Python 3.11 or newer. There is nothing else to install, and this run needs no API key.
+You need Python 3.11 or newer. There is nothing to install and no API key to set.
 
 ```sh
 git clone https://github.com/sachin-patro/win-the-prem
@@ -25,58 +18,59 @@ python3 -m prem evaluate --manager strongest \
 python3 -m prem view runs/first
 ```
 
-This plays two Chelsea seasons in a few seconds: one with a simple script that
-always picks its strongest team, one with the scripted manager it is scored against.
-Open the printed file in your browser to watch them back.
+A script manages Chelsea for a season, which takes a few seconds. The last command
+prints the path of a page where you can replay every match.
 
-![A match in the replay viewer, with goals, cards, injuries and tactical changes](docs/images/replay.png)
+To manage a club yourself:
 
-## Put a model in charge
+```sh
+python3 -m prem season --manager human --club FUL --roster 2026-27 --root runs/me
+```
 
-Set `OPENROUTER_API_KEY`, choose a model from [OpenRouter](https://openrouter.ai/models)
-and start with a two-match check. **This spends real credits**, so put a limit on your key first.
+## How a match works
+
+<img src="docs/images/match.svg" width="100%" alt="A simulated match, Brighton 3 Chelsea 4. The manager makes a call before kickoff, at half time, at 60 and 75 minutes, and after a late goal in the 81st minute.">
+
+Red cards, injuries and late goals can add up to two more decisions. Tired legs,
+injuries and transfer spending carry into the next match. The model can keep notes
+in a notebook, which it sees again at every decision.
+
+## Models
+
+Set `OPENROUTER_API_KEY`, pick a model on [OpenRouter](https://openrouter.ai/models)
+and try two matches first. **This costs real money**, so put a spending limit on your key.
 
 ```sh
 python3 -m prem evaluate --manager openrouter --model provider/model \
   --club CHE --roster 2026-27 --preset smoke --max-cost-usd 1 --root runs/check
 ```
 
-For a scored run, replace `--preset smoke` with `--trials dev`, raise the
-spending limit and use a new `--root`. The model then plays three full seasons.
-Models that cost more than $1 per million input tokens or $4 per million output
+For a scored run, swap `--preset smoke` for `--trials dev`, raise the spending limit
+and use a new `--root`. Models priced above $1 per million input tokens or $4 per million output
 tokens also need [higher price limits](docs/models.md#how-spending-works).
-You can also use [a ChatGPT subscription or a local model](docs/models.md).
-
-Or take the job yourself:
-
-```sh
-python3 -m prem season --manager human --club FUL --roster 2026-27 --root runs/me
-```
+A [ChatGPT subscription or a local model](docs/models.md) works too.
 
 ## Scoring
 
-Suppose the model finishes on 68 points and the scripted manager finishes on
-61 with the same club. The model scores **+7**. A full result is the average over three
-seasons. If the model fails to finish any of them, it gets no score.
+A scripted manager plays the same season with the same club. The model's score is
+how many more league points it wins. If the model gets 68 and the script gets 61, that is **+7**.
 
-## Documentation
+A scored run averages three seasons. A model that doesn't finish all three gets no score.
 
-| Guide | What it covers |
+## Docs
+
+| Page | |
 | --- | --- |
-| [Play it yourself](docs/play.md) | Squads, single matches, full seasons and presets |
+| [Play it yourself](docs/play.md) | Squads, single matches, seasons and presets |
 | [How the benchmark works](docs/benchmark.md) | Trials, scoring, retries and match reports |
 | [Run a model](docs/models.md) | OpenRouter, Codex, local models and spending |
-| [Watch a season back](docs/replay.md) | The replay viewer and a downloadable example |
-| [Design spec](benchmark-spec.md) | The match engine and the full rules |
-| [Data](prem/data/README.md) | Where the squads, fixtures and ratings come from |
+| [Replays](docs/replay.md) | The replay viewer and a finished example |
+| [Design spec](benchmark-spec.md) | The match engine and full rules |
+| [Data](prem/data/README.md) | Where squads, fixtures and ratings come from |
 | [Development](docs/development.md) | Tests, checks and the Docker runner |
 
-## Related work
+Similar projects: [FM-Bench](https://arxiv.org/abs/2608.18423) and
+[FromPitch2Board](https://arxiv.org/abs/2609.34710).
 
-[FM-Bench](https://arxiv.org/abs/2608.18423) has agents run a club in a fictional
-league for 20 years. [FromPitch2Board](https://arxiv.org/abs/2609.34710) tests
-agents over one to ten seasons in Openfoot Manager.
-
----
-
-An unofficial project, not affiliated with the Premier League, its clubs or EA Sports.
+Unofficial. Not affiliated with the Premier League, its clubs or EA Sports.
+The pixel lettering is [VT323](https://fonts.google.com/specimen/VT323).
