@@ -562,6 +562,9 @@ td:last-child {
   margin-bottom: 6px;
   font-size: 14px;
 }
+.notebook summary, .notebook pre {
+  overflow-wrap: anywhere;
+}
 details {
   margin: 12px 0;
 }

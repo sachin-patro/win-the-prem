@@ -7,6 +7,7 @@ from pathlib import Path
 from statistics import mean
 
 from . import match
+from .brief import BRIEF, SHORT_REPLY, model_prompt, references
 from .decisions import MAX_ATTEMPTS
 from .football import hold, opening, require, touchline
 from .league import DEVELOPMENT, PANEL, League, Scenario
@@ -134,14 +135,16 @@ def summarize(rows):
 
 
 def protocol():
-    """Record the shared manager contract without making any provider calls."""
+    """Reproduce the original short-note contract for the frozen 1.2 audit."""
     metadata = Model().metadata
     return dict(
         max_attempts=MAX_ATTEMPTS,
         player_ids=metadata["player_ids"],
         max_note=metadata["max_note"],
         max_tokens=metadata["max_tokens"],
-        prompt_template_sha256=sha256(metadata["prompt"].encode()).hexdigest(),
+        prompt_template_sha256=sha256(
+            model_prompt(BRIEF, references(), SHORT_REPLY).encode()
+        ).hexdigest(),
     )
 
 

@@ -1,0 +1,281 @@
+"""Offline notebook acceptance checks against real match decisions."""
+
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from prem.football import Invalid
+from prem.league import Scenario
+from prem.model import Model, fake_client
+from prem.notebook import DOCUMENT, JOURNAL, MAX_CHUNK, MAX_DOCUMENT, POLICY, execute
+from prem.runner import encode, lines, read, replay, run, save
+from prem.study import check_protocol, paired
+from prem.viewer import season
+
+
+def tool(op, **params):
+    raw = encode(dict(notebook=dict(op=op, **params)))
+    return dict(choices=[dict(message=dict(content=raw))], usage=dict(total_tokens=17))
+
+
+def reply(body, **changes):
+    data = fake_client(body)
+    message = data["choices"][0]["message"]
+    message["content"] = encode(dict(json.loads(message["content"]), **changes))
+    return data
+
+
+class NotebookTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+
+    def test_on_demand_search_after_resume_and_identical_football(self):
+        sc = Scenario()
+        text = "## Week 20 vs Chelsea\nUp 2-0. Keep an outlet. Revisit in week 30.\nRoute: central"
+        observed = []
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            results = state.get("notebook_results", [])
+            self.assertNotIn("seed", encode(state))
+            if not results:
+                self.assertNotIn("notebook_results", state)
+                self.assertNotIn("Keep an outlet", encode(body))
+            if obs.get("stop") == "20-FUL-CHE@60":
+                if not results:
+                    return tool("append", text=text)
+                self.assertEqual(results[0]["version"], 1)
+                self.assertNotIn("text", results[0])
+            if obs.get("week") == 21 and not observed:
+                observed.append("paused")
+                raise KeyboardInterrupt
+            if obs.get("week") == 30:
+                observed.append(obs)
+                if not results:
+                    return tool("search", find="Week 20", limit=100)
+                route = results[0]["text"].split("Route: ")[1]
+                action = json.loads(
+                    fake_client(body)["choices"][0]["message"]["content"]
+                )["action"]
+                return reply(body, action=dict(action, route=route))
+            return fake_client(body)
+
+        paused = run(sc, "fake", Model(client=client), self.root)
+        self.assertEqual(paused["failure_type"], "interrupted")
+        folder = self.root / paused["run"]
+        self.assertEqual((folder / DOCUMENT).read_text(), text)
+        manager = Model(client=client)
+        result = run(sc, "fake", manager, self.root, resume=True)
+        self.assertTrue(result["complete"])
+        self.assertEqual(observed[1], observed[2])
+        self.assertEqual(result["calls"], result["attempts"] + 3)
+        self.assertEqual(result["tokens"], 34)
+        append, search = lines(folder / JOURNAL)
+        self.assertEqual(
+            (append["week"], append["minute"], append["opponent"]), (20, 60, "CHE")
+        )
+        self.assertEqual(search["week"], 30)
+        self.assertEqual(search["result"]["text"], text[3:])
+        self.assertTrue(replay(folder).done)
+        plain = run(sc, "fake", Model(), self.root / "plain")
+        plain_folder = self.root / "plain" / plain["run"]
+        self.assertEqual(
+            (folder / "matches.jsonl").read_bytes(),
+            (plain_folder / "matches.jsonl").read_bytes(),
+        )
+        self.assertEqual(result["table"], plain["table"])
+        self.assertEqual(plain["calls"], plain["decisions"])
+        self.assertEqual((plain_folder / JOURNAL).read_bytes(), b"")
+        other = run(Scenario(seed=2), "fake", manager, self.root, limit=1)
+        self.assertEqual((self.root / other["run"] / DOCUMENT).read_text(), "")
+
+    def test_interrupted_edit_and_retry_do_not_duplicate(self):
+        sc = Scenario(preset="smoke")
+        original = "# Tactics\n" + "⚽" * 300
+        revised = original.replace("Tactics", "Old plan")
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            results = state.get("notebook_results", [])
+            if obs.get("week") == 1:
+                if not results:
+                    return tool("append", text=original)
+                if not state["correction"]:
+                    return reply(body, action={}, note="Retry")
+                raise KeyboardInterrupt
+            return fake_client(body)
+
+        paused = run(sc, "model", Model(client=client), self.root)
+        folder = self.root / paused["run"]
+        self.assertEqual(paused["invalid"], 1)
+        self.assertEqual(paused["decisions"], 0)
+        self.assertFalse(replay(folder).done)
+        with (folder / JOURNAL).open("ab") as stream:
+            stream.write(b'{"torn":')
+        (folder / DOCUMENT).write_text("stale projection")
+
+        def resume(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            results = state.get("notebook_results", [])
+            if obs.get("week") == 1:
+                self.assertEqual(state["note"], "Retry")
+                self.assertEqual(state["correction"]["attempt"], 2)
+                self.assertEqual(len(results), 1)
+                self.assertEqual((folder / DOCUMENT).read_text(), original)
+            elif obs.get("week") == 2:
+                if not results:
+                    return tool("read", offset=2, limit=7)
+                self.assertEqual(results[0]["text"], "Tactics")
+                if len(results) == 1:
+                    return tool("replace", find="Tactics", text="Old plan")
+                self.assertEqual(results[1]["version"], 2)
+            else:
+                self.assertNotIn("notebook_results", state)
+            return fake_client(body)
+
+        result = run(sc, "model", Model(client=resume), self.root, resume=True)
+        self.assertTrue(result["complete"])
+        self.assertEqual((folder / DOCUMENT).read_text(), revised)
+        events = list(lines(folder / JOURNAL))
+        self.assertEqual([e["result"]["version"] for e in events], [1, 1, 2])
+        first, second = season(folder)["weeks"]
+        self.assertNotIn("Old plan", encode(first))
+        self.assertEqual(first["decisions"][0]["notebook"], events[:1])
+        self.assertEqual(second["decisions"][0]["notebook"], events[1:])
+        self.assertTrue(replay(folder).done)
+        self.assertEqual(events, list(lines(folder / JOURNAL)))
+        events[1]["result"]["text"] = "forged"
+        (folder / JOURNAL).write_text("".join(encode(e) + "\n" for e in events))
+        with self.assertRaisesRegex(Invalid, "Divergent notebook"):
+            replay(folder)
+
+    def test_optional_reflection_including_last_game(self):
+        sc = Scenario(preset="smoke", control="prematch")
+        finals = []
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            if obs["phase"] == "full_time":
+                self.assertEqual(
+                    set(obs),
+                    {"week", "fixture", "minute", "phase", "opponent", "score"},
+                )
+                if not state.get("notebook_results"):
+                    finals.append(obs)
+                    return tool(
+                        "append", text=f"Week {obs['week']} ended {obs['score']}\n"
+                    )
+                return tool("done")
+            if not state.get("notebook_results"):
+                return tool("reflect")
+            return fake_client(body)
+
+        result = run(sc, "fake", Model(client=client), self.root)
+        self.assertTrue(result["complete"])
+        self.assertEqual((result["attempts"], result["calls"]), (2, 8))
+        folder = self.root / result["run"]
+        self.assertTrue(replay(folder).done)
+        weeks = season(folder)["weeks"]
+        self.assertEqual(len(finals), 2)
+        for final, week in zip(finals, weeks, strict=True):
+            self.assertEqual(
+                final["score"],
+                next(
+                    g["score"] if g["home"] == "FUL" else g["score"][::-1]
+                    for g in week["games"]
+                    if "FUL" in (g["home"], g["away"])
+                ),
+            )
+            self.assertEqual(week["decisions"][-1]["reflection"][0]["minute"], 90)
+        self.assertEqual(
+            run(sc, "fake", Model(client=client), self.root, resume=True), result
+        )
+        self.assertEqual(len(finals), 2)
+
+    def test_resume_final_reflection_after_a_write(self):
+        sc = Scenario(preset="single")
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            if obs["phase"] == "full_time":
+                if not state.get("notebook_results"):
+                    return tool("append", text="Season review")
+                raise KeyboardInterrupt
+            if obs["phase"] == "prematch" and not state.get("notebook_results"):
+                return tool("reflect")
+            return fake_client(body)
+
+        paused = run(sc, "fake", Model(client=client), self.root)
+        self.assertEqual(paused["failure_type"], "interrupted")
+
+        def finish(body):
+            state = json.loads(body["messages"][-1]["content"])
+            self.assertEqual(state["observation"]["phase"], "full_time")
+            self.assertEqual(state["notebook_results"][0]["version"], 1)
+            return tool("done")
+
+        result = run(sc, "fake", Model(client=finish), self.root, resume=True)
+        self.assertEqual(result["table"], paused["table"])
+        self.assertEqual(result["calls"], paused["calls"] + 1)
+        folder = self.root / result["run"]
+        self.assertEqual((folder / DOCUMENT).read_text(), "Season review")
+        self.assertTrue(replay(folder).done)
+
+    def test_scoped_markdown_and_bounds(self):
+        text = "a" * MAX_DOCUMENT
+        for invalid in [
+            {"op": "read", "path": "../manifest.json"},
+            {"op": "shell"},
+            {"op": "read", "offset": False},
+            {"op": "append", "text": "x"},
+            {"op": "read", "limit": MAX_CHUNK + 1},
+            {"op": "write", "text": "x" * (MAX_CHUNK + 1)},
+            {"op": "replace", "find": "a", "text": ""},
+            {"op": "done"},
+            None,
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(Invalid):
+                execute(text, invalid, False)
+        self.assertEqual(
+            execute(text, dict(op="write", text="# Fresh"), False)[0], "# Fresh"
+        )
+        self.assertEqual(
+            execute(text, dict(op="search", find="missing"), False)[1]["offset"], -1
+        )
+
+    def test_exhaustion_and_protocol_guard(self):
+        sc = Scenario(preset="single")
+        result = run(
+            sc, "fake", Model(client=lambda body: tool("read", path="seed")), self.root
+        )
+        self.assertEqual(result["failure_type"], "notebook_limit")
+        self.assertEqual(
+            (result["invalid"], result["attempts"], result["calls"]), (0, 0, 5)
+        )
+        self.assertTrue(
+            all(
+                "error" in e["result"]
+                for e in lines(self.root / result["run"] / JOURNAL)
+            )
+        )
+        self.assertEqual(result, run(sc, "fake", Model(), self.root, resume=True))
+        base = run(sc, root=self.root)
+        path = self.root / result["run"] / "manifest.json"
+        info = read(path)
+        save(self.root / "report.json", dict(pairs=[dict(candidate=result["run"])]))
+        for policy in (None, dict(POLICY, max_chunk_chars=500)):
+            if policy:
+                info["controller"]["memory"] = policy
+            else:
+                del info["controller"]["memory"]
+            save(path, info)
+            with self.assertRaisesRegex(Invalid, "memory policy"):
+                check_protocol(self.root)
+            with self.assertRaisesRegex(Invalid, "memory policy"):
+                paired(self.root, [(result["run"], base["run"])])

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from tempfile import mkdtemp
 
-from prem.brief import DOCS, REFERENCES, assignment
+from prem.brief import DOCS, NOTEBOOK_RULES, REFERENCES, assignment
 from prem.football import Invalid
 from prem.league import PRESETS, Scenario
 from prem.openrouter import add_options, options
@@ -23,7 +23,9 @@ def build(root, scenario, label):
     shutil.copytree(HERE / "task", task, ignore=shutil.ignore_patterns("__pycache__"))
     instruction = task / "instruction.md"
     instruction.write_text(
-        instruction.read_text().replace("{{assignment}}", assignment(scenario))
+        instruction.read_text()
+        .replace("{{assignment}}", assignment(scenario))
+        .replace("{{notebook}}", NOTEBOOK_RULES)
     )
     for name in REFERENCES:
         shutil.copy(DOCS / name, task / "environment")

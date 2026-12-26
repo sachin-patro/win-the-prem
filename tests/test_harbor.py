@@ -148,6 +148,21 @@ class HarborTests(unittest.TestCase):
                         action = scripted(view["observation"])
                         if view["turn"] == 10:
                             action["slots"] = {"RB": "4"}
+                            view = play(
+                                dict(
+                                    turn=10,
+                                    notebook=dict(op="append", text="First page"),
+                                )
+                            )
+                            self.assertEqual(view["correction"]["attempt"], 10)
+                            self.assertEqual(view["observation"], start["observation"])
+                            self.assertEqual(view["notebook_results"][0]["version"], 1)
+                        elif view["turn"] == 12:
+                            self.assertNotIn("notebook_results", view)
+                            view = play(dict(turn=12, notebook=dict(op="read")))
+                            self.assertEqual(
+                                view["notebook_results"][0]["text"], "First page"
+                            )
                         view = play(
                             dict(
                                 turn=view["turn"],

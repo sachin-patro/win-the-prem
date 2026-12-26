@@ -39,7 +39,32 @@ class CodexTests(unittest.TestCase):
                 choice["slots"] = {"GK": choice["xi"][0], "RB": None}
             if "stop" in choice:
                 choice.setdefault("formation", None)
-            message = json.dumps(dict(action=choice, note="Review the next game."))
+            packet = dict(action=choice, note="Review the next game.", notebook=None)
+            if obs["phase"] == "prematch":
+                if "notebook_results" not in payload:
+                    operation = (
+                        dict(op="append", text="Review pressing.")
+                        if obs["week"] == 1
+                        else dict(op="read")
+                    )
+                    packet = dict(
+                        action=None,
+                        note="",
+                        notebook={
+                            "text": None,
+                            "find": None,
+                            "offset": None,
+                            "limit": None,
+                            **operation,
+                        },
+                    )
+                elif obs["week"] == 2:
+                    self.assertEqual(
+                        payload["notebook_results"][0]["text"], "Review pressing."
+                    )
+            else:
+                self.assertNotIn("notebook_results", payload)
+            message = json.dumps(packet)
             events = [
                 dict(
                     type="item.completed", item=dict(type="agent_message", text=message)
@@ -63,7 +88,8 @@ class CodexTests(unittest.TestCase):
             )
             self.assertTrue(result["complete"])
             self.assertEqual(result["invalid"], 0)
-            self.assertEqual(result["tokens"], 80 * result["decisions"])
+            self.assertEqual(result["calls"], result["decisions"] + 2)
+            self.assertEqual(result["tokens"], 80 * result["calls"])
 
     def test_no_api_fallback(self):
         with patch(
@@ -79,11 +105,11 @@ class CodexTests(unittest.TestCase):
 
         league = League(Scenario(budget=12))
         obs = league.observe()
-        props = schema(obs)["properties"]["action"]["properties"]
+        props = schema(obs)["properties"]["action"]["anyOf"][0]["properties"]
         self.assertIn("slots", props)
         self.assertEqual(props["sign"]["anyOf"][0]["enum"], [obs["market"][0]["id"]])
         live = league.submit_matchweek(scripted(obs))
-        hold, change = schema(live)["properties"]["action"]["anyOf"]
+        hold, change = schema(live)["properties"]["action"]["anyOf"][0]["anyOf"]
         self.assertEqual(set(hold["required"]), {"stop", "hold"})
         self.assertNotIn("hold", change["properties"])
         self.assertEqual(change["properties"]["stop"]["enum"], [live["stop"]])

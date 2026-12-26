@@ -2,6 +2,7 @@
 
 from prem.decisions import InvalidReply
 from prem.football import require
+from prem.notebook import MAX_NOTE, POLICY, request
 from prem.numbers import PLAYER_IDS
 
 
@@ -9,18 +10,30 @@ class Manager:
     def __init__(self, label, exchange):
         self.metadata = {
             "model": label,
-            "protocol": "harbor-v3",
+            "protocol": "harbor-v4",
+            "memory": POLICY.copy(),
             "player_ids": PLAYER_IDS,
         }
         self.exchange = exchange
         self.turn = 0
+        self.notebook_results = []
         self.note = ""
         self.usage = dict(calls=0, tokens=0, cost=None)
 
     def __call__(self, obs, error):
         self.turn += 1
         packet = self.exchange(
-            dict(turn=self.turn, observation=obs, correction=error, done=False)
+            dict(
+                turn=self.turn,
+                observation=obs,
+                correction=error,
+                **(
+                    dict(notebook_results=self.notebook_results)
+                    if self.notebook_results
+                    else {}
+                ),
+                done=False,
+            )
         )
         require(packet.get("turn") == self.turn, "Stale turn")
         # Optional telemetry is diagnostic only. It never determines reward.
@@ -40,7 +53,9 @@ class Manager:
             value = packet.get(key)
             if type(value) in (float, int) and 0 <= value < float("inf"):
                 self.usage[key] = value
-        self.note = str(packet.get("note", ""))[:400]
+        if "notebook" in packet:
+            return request(packet)
+        self.note = str(packet.get("note", ""))[:MAX_NOTE]
         if packet.get("invalid"):
             raise InvalidReply(
                 str(packet.get("error", "Return a valid action object"))[:400],

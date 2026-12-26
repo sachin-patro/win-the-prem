@@ -12,6 +12,7 @@ from prem.codex import Codex
 from prem.decisions import InvalidReply
 from prem.football import Invalid
 from prem.model import Model
+from prem.notebook import Request
 from prem.openrouter import Budget, OpenRouter
 from prem.runner import encode
 
@@ -22,7 +23,7 @@ class OfflineAgent(BaseAgent):
         return "prem-offline"
 
     def version(self):
-        return "1.0.0"
+        return "2.0.0"
 
     async def setup(self, environment):
         self.manager = Model()
@@ -43,11 +44,16 @@ class OfflineAgent(BaseAgent):
             view = json.loads(result.stdout)
             if view["done"]:
                 return
+            self.manager.notebook_results = view.get("notebook_results", [])
             packet = {"turn": view["turn"]}
             try:
-                packet["action"] = await asyncio.to_thread(
+                answer = await asyncio.to_thread(
                     self.manager, view["observation"], view["correction"]
                 )
+                if isinstance(answer, Request):
+                    packet["notebook"] = answer.operation
+                else:
+                    packet["action"] = answer
             except Invalid as exc:
                 packet.update(invalid=True, error=str(exc))
                 if isinstance(exc, InvalidReply):

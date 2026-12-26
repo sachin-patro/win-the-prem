@@ -1,6 +1,7 @@
 """Decision protocol and deterministic, append-only local runs."""
 
 import json
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from statistics import mean
@@ -10,6 +11,7 @@ from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .decisions import scripted as scripted
 from .football import hold, opening, require
 from .league import SHORT, League, Scenario, standings
+from .notebook import JOURNAL, POLICY, Notebook, NotebookLimit, full_time, stamp
 from .numbers import PLAYER_IDS, SquadNumbers
 
 
@@ -66,7 +68,7 @@ def recover_tail(path):
             journal.truncate(end)
 
 
-def replay(folder, verify=True):
+def replay(folder, verify=True, *, notebook=None):
     folder = Path(folder)
     info = read(folder / "manifest.json")
     sc = Scenario(**info["settings"])
@@ -82,6 +84,8 @@ def replay(folder, verify=True):
         == info,
         "Incompatible manifest",
     )
+    memory = info["controller"].get("memory")
+    require(memory is None or memory == POLICY, "Incompatible memory policy")
     league = League(sc, engine=info["engine"])
     obs = league.observe()
     weeks = iter(lines(folder / "matches.jsonl"))
@@ -89,9 +93,12 @@ def replay(folder, verify=True):
     if not verify:
         recover_tail(folder / "decisions.jsonl")
         rebuilt.write_text("")
-    for row in lines(folder / "decisions.jsonl"):
+    rows = list(lines(folder / "decisions.jsonl"))
+    for row in rows:
         require(obs == row["observation"], "Divergent observation")
         week = league.week
+        if memory:
+            require(row["week"] == week, "Divergent notebook week")
         obs = commit(league, obs, row["action"])
         if week != league.week:
             if verify:
@@ -99,6 +106,11 @@ def replay(folder, verify=True):
             else:
                 with rebuilt.open("a") as f:
                     print(encode(league.last_week), file=f)
+    if memory:
+        if not verify:
+            recover_tail(folder / JOURNAL)
+        book = notebook or Notebook(folder)
+        book.restore(lines(folder / JOURNAL), rows, league.week, obs, verify=verify)
     if verify:
         require(next(weeks, None) is None, "Unexpected matchweek")
         result = read(folder / "result.json")
@@ -173,13 +185,19 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if hasattr(controller, "bind_run"):
         controller.bind_run(info["run"])
     folder = Path(root) / info["run"]
+    book = None
+    if "memory" in info["controller"]:
+        require(info["controller"]["memory"] == POLICY, "Incompatible memory policy")
+        book = Notebook(folder)
     pending = folder / "pending.json"
     rejected = []
     if resume:
         require(info == read(folder / "manifest.json"), "Incompatible run")
-        league = replay(folder, verify=False)
+        league = replay(folder, verify=False, notebook=book)
         rows = list(lines(folder / "decisions.jsonl"))
         last = read(folder / "result.json") if (folder / "result.json").exists() else {}
+        if last.get("failure_type") == "notebook_limit":
+            return last
         # If a process died between committing the choice and removing the
         # checkpoint, the completed journal entry takes precedence.
         state = read(pending) if pending.exists() else {}
@@ -191,15 +209,22 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
             rejected = last.get("pending_errors", [])
         elif rows:
             last = rows[-1]["usage"]
+        if book and book.events:
+            latest = book.events[-1]["usage"]
+            if latest["calls"] > last.get("calls", 0):
+                last = latest
         if hasattr(controller, "restore"):
             controller.restore(rows, last)
             if rejected and state:
                 controller.note = state["note"]
     else:
-        folder.mkdir(exist_ok=False, parents=True)
+        folder.mkdir(mode=0o700 if book else 0o777, exist_ok=False, parents=True)
         save(folder / "manifest.json", info)
         league = League(sc)
         rows = []
+        if book:
+            (folder / JOURNAL).touch()
+            book.publish()
     numbers = (
         SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
     )
@@ -229,7 +254,19 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
         (folder / "matches.jsonl").open("a") as games,
     ):
         try:
-            while not league.done:
+            while True:
+                # On resume a requested reflection may still be open, even
+                # after the last match. Completed sessions make no calls.
+                if book and not league.current and league.week - 1 in book.reflections:
+                    previous = rows[-1]
+                    where = stamp(len(rows), previous["week"], previous["observation"])
+                    final = full_time(
+                        previous["week"], where["opponent"], obs["last_match"]
+                    )
+                    where.update(phase="full_time", minute=90)
+                    book.consult(controller, where, final, None)
+                if league.done:
+                    break
                 if limit is not None and len(rows) >= limit:
                     failure = failure_type = "paused"
                     break
@@ -237,6 +274,10 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                 policy = (
                     None if sc.control == "prematch" and league.current else controller
                 )
+                if policy and book:
+                    policy = partial(
+                        book.consult, policy, stamp(len(rows) + 1, week, obs)
+                    )
                 action, new = decide(
                     obs,
                     policy,
@@ -265,6 +306,9 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                 if week != league.week:
                     print(encode(league.last_week), file=games, flush=True)
                 obs = new
+        except NotebookLimit as exc:
+            failure_type = "notebook_limit"
+            failure = str(exc)
         except AttemptsExhausted as exc:
             failure_type = "attempts_exhausted"
             failure = str(exc)

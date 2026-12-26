@@ -186,6 +186,19 @@ selects by rating, holds and skips recruitment. Both scripts see only public
 observations. In touchline studies each snapshot gets one response reused
 across seeds, compared to holding, with adaptive decisions thereafter.
 
+### Manager’s notebook
+
+Each model manager gets a private `manager-notebook.md` for the season.
+The manager chooses when to read, search, append, edit or rewrite it.
+The game sends no notebook text by default. The existing 400-character
+next-turn note stays separate. A manager can request a full-time reflection
+for any match, including the last one.
+
+In **Decisions**, review notebook requests and their results alongside the
+action and the play that followed. See the [rules, worked trace and measured
+context cost](manager-notebook.md). Use a fresh results directory for this
+policy. Archived runs still replay.
+
 ## Compare models with OpenRouter
 
 Give each model the same club, roster, seed and schedule in its own simulation.
@@ -246,10 +259,13 @@ if required. Sending requests to paid endpoints can incur charges.
 PREM_BASE_URL=http://127.0.0.1:8000/v1 python3 -m prem evaluate --manager model --model local-model --preset smoke --root runs/local
 ```
 
-The adapter sends only the current public state, task prompt, a 400-character
-note and the latest rejection, if any. It receives a JSON action with optional note.
-No external tools. One call per attempt, up to ten per decision, 800 output
-tokens per call, 60s timeout. A season has 152 scheduled decisions and up
+The adapter sends the public state, task prompt, next-turn note, latest
+rejection and any explicitly requested notebook results at this stop.
+Each response contains a football action with an optional note or a notebook
+request. Each attempt and notebook request uses one call. Allow up to ten
+football attempts and four notebook requests per decision, plus up to four
+calls for each requested full-time reflection. The adapter allows 800 output
+tokens per call with a 60s timeout. A season has 152 scheduled decisions and up
 to 76 extras. Provider failures stop the run and are recorded separately.
 Usage depends on the server returning total_tokens and optionally cost.
 Do not send the operator manifest, seed or replay files to a manager.
@@ -304,10 +320,11 @@ account supports. Otherwise the CLI selects its default. Pin the model for
 comparisons. `season --manager codex` runs a single unpaired season.
 
 The [non-interactive CLI](https://developers.openai.com/codex/noninteractive/)
-runs once per attempt, in an ephemeral read-only temporary directory with
-shell and web search disabled. Only the football prompt, current observation,
-short note, latest rejection and response schema are supplied by the adapter. It
-requires ChatGPT login and excludes API keys from the subprocess environment.
+runs once per attempt or notebook request in an ephemeral read-only temporary
+directory with shell and web search disabled. The adapter supplies the football
+prompt, current observation, short note, requested notebook results, latest
+rejection and response schema. It requires ChatGPT login and excludes API keys
+from the subprocess environment.
 It uses low reasoning effort, the CLI's output limits and a 120-second timeout.
 Subscription usage limits apply. Reported tokens include CLI overhead and
 cached input. A full season may use a substantial share of your allowance.
