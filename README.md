@@ -1,8 +1,8 @@
 # Win the Prem
 
 Local Python simulator for the [club management benchmark](benchmark-spec.md).
-Choose the original simulated 2024/25 squads or real 2026/27 club rosters.
-Both modes simulate a new schedule, transfers and match results.
+Choose generated 2024/25 squads and schedules or real 2026/27 rosters and
+[fixtures](prem/data/README.md#fixture-snapshot). Both modes simulate transfers and results.
 Use Python 3.11+ from this checkout. No runtime dependencies.
 
 [Feature ideas and managerial challenges](IDEAS.md)
@@ -126,7 +126,41 @@ player is called up only when injuries leave no legal formation.
 
 ## Benchmark
 
-[Current validation](results/validation.md) · [Disciplinary calibration](results/discipline.md) · [Benchmark quality audit](results/quality.md) · [Development results, uncertainty and example decisions](results/README.md)
+### One club, three seasons
+
+Run a complete offline development comparison with Fulham. The strongest-XI
+script plays three fresh seasons, each paired with a separate adaptive season.
+
+```sh
+python3 -m prem evaluate --roster 2026-27 --club FUL --trials dev --manager strongest --root runs/ful-trials
+python3 -m prem view runs/ful-trials --pair 2
+```
+
+Use `--manager fake` with a fresh root to test the model interface offline.
+For a [multi-model comparison](#compare-models-with-openrouter), replace
+`--seed 1 --preset smoke` in that example with `--trials dev`. Each model
+gets the same three match seeds (1, 2, 3) and manages only the chosen club.
+Reserve `--trials held` (1001, 1002, 1003) for a frozen comparison in a
+separate directory. Both options require the 2026/27 roster and a 38-match
+preset. Pick one of `--trials`, `--panel` or `--seed`.
+
+All 2026/27 runs use the same 38 published rounds for all 20 clubs.
+The table starts empty even though the squad snapshot is from GW16.
+Each season resets squads, ratings, budgets, coaches, reports, squad numbers,
+notes and the notebook. Both transfer windows, generated player profiles,
+scouting noise and the optional training injury draw use a fixed setup seed
+of 1. Only in-match draws depend on the trial seed. Decisions and events
+can change later fitness, availability, spending and results. For instance,
+the training injury selects from the regular starters still available.
+
+The operator manifest records calendar 2, the fixture SHA-256 and seed
+policy 2. Calendar 1 reproduces generated schedules for simulated squads,
+older replays and the frozen `prem.audit` study. Keep those results separate
+from fixed-fixture comparisons.
+
+### Other evaluations
+
+[Frozen engine 1.2 validation](results/validation.md) · [Disciplinary calibration](results/discipline.md) · [Benchmark quality audit](results/quality.md) · [Development results, uncertainty and example decisions](results/README.md)
 
 ```sh
 python3 -m prem evaluate --manager strongest --root runs/paired
@@ -143,7 +177,7 @@ The score is candidate points minus adaptive points, averaged across completed
 38-week pairs. The 95% percentile bootstrap resamples seed clusters, keeping
 clubs together. Single-seed reports omit the interval. Use `--panel dev` for
 ARS/FUL/IPS on 1–10, or `--panel held` on 1001–1010 only after freezing a
-comparison. Without a panel use `--seed` and `--club`. `calibrate` runs 70
+comparison. For a single pair use `--seed` and `--club`. `calibrate` runs 70
 development seasons including the no-recruitment control. Allow about 400 MB.
 
 ### What counts as a decision?

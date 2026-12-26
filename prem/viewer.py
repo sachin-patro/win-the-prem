@@ -21,11 +21,12 @@ def season(folder):
     weeks = list(lines(folder / "matches.jsonl"))
     club = info["settings"]["club"]
 
-    # Original simulated journals stored only IDs. Recreate the names using
-    # the same seeded generator once per player, without changing the logs.
+    # Recreate unlogged names for simulated squads and emergency call-ups.
+    setup_seed = info.get("seed_policy", {}).get("setup_seed", info["settings"]["seed"])
+
     @cache
     def simulated_name(pid):
-        return player(info["settings"]["seed"], pid, "", 0)["name"]
+        return player(setup_seed, pid, "", 0)["name"]
 
     for week in weeks:
         if info["settings"].get("roster", "simulated") == "simulated":

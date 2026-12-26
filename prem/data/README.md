@@ -1,4 +1,56 @@
-# 2026/27 roster snapshot
+# 2026/27 league data
+
+## Fixture snapshot
+
+[2026-27-fixtures.csv](2026-27-fixtures.csv) pins the 380 fixtures retrieved
+on 26 December 2026 UTC. The [official FPL fixtures feed](https://fantasy.premierleague.com/api/fixtures/)
+supplies the fixture ID, round (`event`), home club and away club.
+The [FPL team list](https://fantasy.premierleague.com/api/bootstrap-static/)
+maps club IDs to short names. The snapshot excludes dates, kickoff times,
+scores, match status, difficulty ratings and statistics.
+
+We checked every round and venue against the [Premier League fixture list](https://www.premierleague.com/en/news/4675097).
+The article listed Liverpool hosting Brighton twice in the week 8 block,
+once under each of two dates. FPL has a single fixture (ID 78) in week 8.
+Counting that pairing once, the article and FPL agree on all 380 assignments.
+Every group of ten consecutive FPL IDs, starting with 1–10, also matches
+its numbered round from 1 to 38. There are no blank or double gameweeks.
+The order within a round follows fixture ID. The simulator plays the managed
+game first and completes the other nine before advancing the week. TV times
+and subsequent schedule changes have no effect on play or recovery.
+
+### Reproduce the fixture file
+
+Run from the repository root with saved FPL responses named `fixtures.json`
+and `bootstrap-static.json`. The first two SHA-256 values cover just the
+selected source fields, sorted and encoded below. They allow unrelated live
+fields to change. If rounds or pairings have moved since retrieval, use the
+committed snapshot for this benchmark.
+
+```sh
+python3 - <<'PY'
+import json
+from hashlib import sha256
+from pathlib import Path
+
+def digest(data):
+    return sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+games = sorted([g["id"], g["event"], g["team_h"], g["team_a"]]
+               for g in json.loads(Path("fixtures.json").read_bytes()))
+teams = {str(t["id"]): t["short_name"]
+         for t in json.loads(Path("bootstrap-static.json").read_bytes())["teams"]}
+assert digest(games) == "8c9bb9b5818a81806704373a9d57842ff704d7ef59658f12d261587e924aeaf1"
+assert digest(teams) == "d46569acf598b8a7a867ebf4a27919701431ffdfccf6bad3de1a16ac379333b0"
+csv = "id,week,home,away\n" + "".join(
+    f"{i},{w},{teams[str(h)]},{teams[str(a)]}\n" for i, w, h, a in games
+)
+assert sha256(csv.encode()).hexdigest() == "7cfb66cffeea7ab39dbc523fa7e6204a2dd6ca4092d862c68e80a31a20f17f64"
+assert csv.encode() == Path("prem/data/2026-27-fixtures.csv").read_bytes()
+PY
+```
+
+## Roster snapshot
 
 The [CSV](2026-27-gw16.csv) is a reduced snapshot of the
 [official FPL feed](https://fantasy.premierleague.com/api/bootstrap-static/)

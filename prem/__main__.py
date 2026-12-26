@@ -69,10 +69,18 @@ def human_manager(obs, error):
 human_manager.metadata = {"player_ids": PLAYER_IDS}
 
 
-def scenario_args(cmd):
+def scenario_args(cmd, *, evaluation=False):
     cmd.add_argument("--club", default="FUL")
     cmd.add_argument("--roster", choices=["simulated", "2026-27"], default="simulated")
-    cmd.add_argument("--seed", type=int, default=1)
+    seeds = cmd.add_mutually_exclusive_group()
+    seeds.add_argument("--seed", type=int, default=1)
+    if evaluation:
+        seeds.add_argument("--panel", choices=["dev", "held"])
+        seeds.add_argument(
+            "--trials",
+            choices=["dev", "held"],
+            help="Three full seasons with one club and paired seeds (requires --roster 2026-27)",
+        )
     cmd.add_argument("--preset", choices=PRESETS, default="standard")
     cmd.add_argument("--control", choices=CONTROLS, default="full")
     cmd.add_argument("--depth", type=int)
@@ -146,6 +154,9 @@ def benchmark(args):
     if args.panel:
         seeds = DEVELOPMENT if args.panel == "dev" else HELD_OUT
         scenarios = [replace(sc, club=c, seed=i) for c in PANEL for i in seeds]
+    elif args.trials:
+        seeds = DEVELOPMENT if args.trials == "dev" else HELD_OUT
+        scenarios = [replace(sc, seed=i) for i in seeds[:3]]
     if len(args.models) > 1:
         complete = compare(args.root, scenarios, args.models, args.ledger, args.resume)
         print(args.root + "/comparison.md")
@@ -230,8 +241,7 @@ def main():
     check.add_argument("path")
     check.set_defaults(run=verify)
     evaluate = commands.add_parser("evaluate")
-    scenario_args(evaluate)
-    evaluate.add_argument("--panel", choices=["dev", "held"])
+    scenario_args(evaluate, evaluation=True)
     evaluate.add_argument(
         "--manager",
         choices=["strongest", "fake", "model", "codex", "openrouter"],
@@ -269,6 +279,11 @@ def main():
     if not hasattr(args, "manager"):
         return args.run(args)
     enabled = args.manager == "openrouter"
+    if getattr(args, "trials", None):
+        if args.roster != "2026-27":
+            parser.error("--trials requires --roster 2026-27")
+        if args.preset in ("single", "smoke") or args.control == "scripted":
+            parser.error("--trials requires full seasons with candidate decisions")
     if hasattr(args, "models"):
         args.models = args.models or [None]
         if len(args.models) > 1 and not enabled:

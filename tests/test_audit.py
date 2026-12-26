@@ -14,6 +14,7 @@ from prem.league import League, Scenario
 from prem.match import observe
 from prem.runner import lines, read
 from prem.scenarios import SIGNALS, branch, load
+from prem.study import evaluate
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 
@@ -63,19 +64,8 @@ class AuditTests(unittest.TestCase):
             )
 
             # Independently compare the audit with both managers' recorded seasons.
-            self.cli(
-                "prem",
-                "evaluate",
-                "--club",
-                "FUL",
-                "--seed",
-                "1",
-                "--roster",
-                "2026-27",
-                "--manager",
-                "strongest",
-                "--root",
-                root,
+            evaluate(
+                root, [Scenario(club="FUL", roster="2026-27", calendar=1)], "strongest"
             )
             pair = read(root / "report.json")["pairs"][0]
             ful = next(r for r in rows if r["club"] == "FUL")

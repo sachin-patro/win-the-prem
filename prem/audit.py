@@ -1,4 +1,4 @@
-"""Offline development audit using the current roster and the real league engine."""
+"""Reproduce the frozen engine 1.2 development audit with the generated calendar."""
 
 import argparse
 from collections import Counter
@@ -67,7 +67,7 @@ def opener(sc, reverse):
 
 def trial(pair):
     seed, club = pair
-    sc = Scenario(club=club, seed=seed, roster="2026-27")
+    sc = Scenario(club=club, seed=seed, roster="2026-27", calendar=1)
     points = {}
     totals = Counter()
     for policy in POLICIES:
@@ -173,7 +173,9 @@ def main():
         args.output,
         dict(
             protocol=protocol(),
-            example_scenario=Scenario(club=CLUBS[0], roster="2026-27").manifest(),
+            example_scenario=Scenario(
+                club=CLUBS[0], roster="2026-27", calendar=1
+            ).manifest(),
             summary=summary,
             rows=rows,
         ),

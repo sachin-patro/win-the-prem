@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from . import fixtures
 from .notebook import MAX_CHUNK, MAX_DOCUMENT
 
 DOCS = Path(__file__).with_name("manager_docs")
@@ -86,7 +87,9 @@ def assignment(sc):
     roster = (
         "with 2026/27 squads" if sc.roster == "2026-27" else "with simulated squads"
     )
-    return (
+    if sc.calendar == fixtures.CALENDAR:
+        roster += " and fixtures"
+    brief = (
         BRIEF.replace("{{club}}", sc.clubs[sc.club][0])
         .replace("{{roster}}", roster)
         .replace(
@@ -94,6 +97,13 @@ def assignment(sc):
             "one match" if sc.weeks == 1 else f"{sc.weeks} matches",
         )
     )
+    if sc.calendar == fixtures.CALENDAR:
+        brief += (
+            "\n\nYou start with a fresh table, squad and notebook. All results are simulated. "
+            "Check remaining_fixtures for opponents and venues before each match. "
+            "The order of return fixtures can differ from the first meetings."
+        )
+    return brief
 
 
 def references():
