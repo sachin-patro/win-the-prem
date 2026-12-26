@@ -472,6 +472,15 @@ def batch(root, scenarios, manager, models, budget, resume):
             print(sc.club, sc.seed, outcome, flush=True)
             if pair["failure"] or pair["status"] != "complete":
                 print(pair["failure"] or "Incomplete pair")
+                stats = pair["diagnostics"] or {}
+                if (
+                    pair["status"] != "complete"
+                    and stats.get("failure_type") == "attempts_exhausted"
+                ):
+                    # An exhausted episode stays closed, so this model can no
+                    # longer qualify. Spend nothing more on it and move on.
+                    break
+                # Outages and budget stops can be resumed and may hit any model.
                 return reports
     return reports
 
