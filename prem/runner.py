@@ -13,6 +13,7 @@ from .football import hold, opening, require
 from .league import SHORT, League, Scenario, standings
 from .notebook import JOURNAL, LEGACY_POLICY, ON_DEMAND_POLICY, POLICY, Notebook, stamp
 from .numbers import PLAYER_IDS, SquadNumbers
+from .reference import REFERENCE
 
 
 def encode(obj):
@@ -40,7 +41,14 @@ def strongest(obs, error):
 
 
 def manifest(
-    sc, manager, metadata, *, attempts=MAX_ATTEMPTS, engine=VERSION, legacy=False
+    sc,
+    manager,
+    metadata,
+    *,
+    attempts=MAX_ATTEMPTS,
+    engine=VERSION,
+    legacy=False,
+    reference=REFERENCE,
 ):
     info = dict(
         **sc.manifest(engine=engine),
@@ -51,6 +59,9 @@ def manifest(
     )
     if not legacy:
         info["observation_protocol"] = 2
+    # Runs without this field used the original adaptive script.
+    if reference is not None:
+        info["reference"] = reference
     digest = sha256(json.dumps(info, sort_keys=True).encode()).hexdigest()[:12]
     return dict(run=f"{sc.club}-{sc.preset}-{sc.seed}-{manager}-{digest}", **info)
 
@@ -86,6 +97,7 @@ def replay(folder, verify=True, *, notebook=None):
             attempts=info["attempts"],
             engine=info["engine"],
             legacy=legacy,
+            reference=info.get("reference"),
         )
         == info,
         "Incompatible manifest",

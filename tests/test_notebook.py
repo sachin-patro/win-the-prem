@@ -32,7 +32,7 @@ class NotebookTests(unittest.TestCase):
 
     def test_persistent_notebook_after_resume_and_identical_football(self):
         sc = Scenario()
-        text = "## Week 20 vs Chelsea\nUp 2-0. Keep an outlet. Revisit in week 30.\nRoute: central"
+        text = "## Week 20 vs Chelsea\nUp 2-0. Keep an outlet. Revisit in week 30.\nRoute: wide"
         paused_once = False
         week_30_calls = 0
         saved = ""

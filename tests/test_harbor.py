@@ -130,7 +130,7 @@ class HarborTests(unittest.TestCase):
                     bad = dict(turn=1, action=dict(plan, formation="4-3-3"))
                     retry = play(bad)
                     error = retry["correction"]["error"]
-                    self.assertIn("M (4/3)", error)
+                    self.assertIn("M (5/3)", error)
                     self.assertIn("#3 Cole Palmer", error)
                     self.assertNotIn("P244851", error)
                     self.assertEqual(start["observation"], retry["observation"])

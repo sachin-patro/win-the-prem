@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from zipfile import ZipFile
 
+from prem.football import opening
 from prem.runner import encode, lines, read, scripted
 
 
@@ -187,7 +188,8 @@ class ManagerCliTests(unittest.TestCase):
         def swap(obs):
             return {"action": dict(stop=obs["stop"], subs=[[15, 9], [1, 18]])}
 
-        self.responses = [lambda obs: {"action": scripted(obs)}, swap]
+        # Start 4-4-2 so the swap leaves three forwards after the red card.
+        self.responses = [lambda obs: {"action": opening(obs)}, swap]
         result = self.evaluate("--control", "full", "--seed", "128")
         self.assertIn("red", self.requests[1]["observation"]["reasons"])
         self.assertTrue(result["complete"])
