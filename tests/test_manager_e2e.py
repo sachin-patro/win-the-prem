@@ -269,6 +269,8 @@ class ManagerCliTests(unittest.TestCase):
         action = self.requests[14]
         self.assertEqual(action["correction"]["attempt"], 10)
         self.assertEqual(action["notebook_results"][3]["text"], "Opening game")
+        for request in self.requests[12:]:
+            self.assertEqual(request["notebook_text"], "Opening game")
         self.assertEqual(action["notebook_results"][4]["op"], "reflect")
         self.assertEqual(
             self.requests[15]["observation"],

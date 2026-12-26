@@ -1,4 +1,4 @@
-"""Stateless Chat Completions transport with bounded manager memory."""
+"""Stateless Chat Completions transport with a season notebook."""
 
 import json
 import os
@@ -45,7 +45,7 @@ class Model:
             model=model,
             player_ids=PLAYER_IDS,
             prompt=model_prompt(BRIEF, references(), self.reply),
-            context="one observation + last note + requested results at this stop + most recent rejection",
+            context="one observation + full notebook + last note + requested results at this stop + most recent rejection",
             memory=POLICY.copy(),
             max_note=MAX_NOTE,
             max_tokens=800,
@@ -60,6 +60,7 @@ class Model:
         self.reset()
 
     def reset(self):
+        self.notebook_text = ""
         self.notebook_results = []
         self.notebook_status = None
         self.note = ""
@@ -93,7 +94,12 @@ class Model:
             self.usage[k] = previous.get(k, self.usage[k])
 
     def payload(self, obs, error):
-        state = dict(observation=obs, note=self.note, correction=error)
+        state = dict(
+            observation=obs,
+            note=self.note,
+            correction=error,
+            notebook_text=self.notebook_text,
+        )
         if self.notebook_status:
             state["notebook_status"] = self.notebook_status
         if self.notebook_results:

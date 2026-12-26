@@ -11,7 +11,7 @@ from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .decisions import scripted as scripted
 from .football import hold, opening, require
 from .league import SHORT, League, Scenario, standings
-from .notebook import JOURNAL, LEGACY_POLICY, POLICY, Notebook, stamp
+from .notebook import JOURNAL, LEGACY_POLICY, ON_DEMAND_POLICY, POLICY, Notebook, stamp
 from .numbers import PLAYER_IDS, SquadNumbers
 
 
@@ -92,10 +92,11 @@ def replay(folder, verify=True, *, notebook=None):
     )
     memory = info["controller"].get("memory")
     require(
-        memory is None or memory == (LEGACY_POLICY if legacy else POLICY),
+        memory is None
+        or memory in ((LEGACY_POLICY,) if legacy else (ON_DEMAND_POLICY, POLICY)),
         "Incompatible memory policy",
     )
-    book = notebook or (Notebook(folder, sc, legacy=legacy) if memory else None)
+    book = notebook or (Notebook(folder, sc, policy=memory) if memory else None)
     numbers = (
         SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
     )
@@ -282,7 +283,7 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                     where = stamp(len(rows), previous["week"], previous["observation"])
                     final = book.reports[previous["week"]]
                     where.update(phase="full_time", minute=90)
-                    book.consult(controller, where, final, None)
+                    book.consult(controller, where, final, None, rows=rows)
                 if league.done:
                     break
                 if limit is not None and len(rows) >= limit:
@@ -294,7 +295,7 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                 )
                 if policy and book:
                     policy = partial(
-                        book.consult, policy, stamp(len(rows) + 1, week, obs)
+                        book.consult, policy, stamp(len(rows) + 1, week, obs), rows=rows
                     )
                 action, new = decide(
                     obs,

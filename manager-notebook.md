@@ -1,23 +1,24 @@
 # Season planning, reports and the manager’s notebook
 
-A manager can record an observation during week 20, look it up in week 30 and
-revise the original entry. The manager chooses the structure, timing and
-content of a private **manager-notebook.md** for that season. No page template,
-weekly reset or automatic summary applies. Every decision starts without any
-notebook text. The existing 400-character next-turn `note` stays separate.
+Every manager starts each season with an empty **manager-notebook.md**.
+Whatever the manager writes comes back in full on every subsequent turn,
+including kickoff, live stops, retries, report lookups and full-time reflection.
+For example, a reminder written in week 20 is already visible when choosing
+the week 30 team. The manager decides what to keep, revise or erase.
 
-The manager may volunteer an observation, a brief reason, a prediction or a
-reminder. The record can be wrong or incomplete. Never require an explanation
-or request private reasoning. Reviewers can compare what the manager actually
-consulted or wrote with subsequent events.
+The adapter sends the current text as `notebook_text` alongside the observation.
+It treats the text as manager-authored data. There is no template, character
+cap or weekly quota. The optional 400-character next-turn `note` is separate.
+No explanation or private reasoning is required.
 
 ## One document, one interface
 
-Local Chat Completions, Codex, OpenRouter and Harbor use `markdown-v2`.
+Local Chat Completions, Codex, OpenRouter and Harbor use `markdown-v3`.
 Each can issue a standalone JSON request **instead of** a football action.
 The same observation returns with the latest `notebook_results` in request
-order for this stop only. The manager can inspect the results and issue another request
-or submit its action. An ordinary action needs no notebook fields.
+order for this stop only. A successful edit updates `notebook_text` immediately.
+Reading the visible notebook costs no extra call. A manager can still
+request a specific passage. An ordinary action needs no notebook fields.
 
 | Request inside `notebook` | Effect |
 | --- | --- |
@@ -49,9 +50,9 @@ going in and reduced recovery into week 31.
 Prematch `recent` lists up to five past results in home, away, home goals,
 away goals order. During play, `recent` shows interval stats instead.
 `last_match.recent` is the last interval, with inclusive `recent_minutes`.
-Use `last_match.totals` for all 90 minutes. For example, in the development
-Fulham opener with the strongest XI, shots at Chelsea were 5–21 overall
-and 2–4 from minutes 76–90.
+Use `last_match.totals` for all 90 minutes. For example, in the 2026/27
+development opener with Chelsea’s strongest XI at Fulham (seed 5), shots
+were 18–9 overall and 3–2 from minutes 76–90.
 
 ## Reviewing a completed match
 
@@ -80,88 +81,68 @@ full time. The report has the same fields as a reflection.
   shots, goals, xG and yellow and red events. A second booking appears as
   a red event with `second=true`. No assists or pass totals are inferred.
 
-## Limits and accounting
+## Calls and context
 
-- A 38-match season pools 1,064 optional requests (304 for prematch-only
-  control). Shorter seasons scale the pool by match count. You can spend
-  it at any time. Standalone touchline snapshots have four requests each.
-  Reads, edits, report lookups, errors, `reflect` and every
-  full-time reply including `done` each use one. Each football decision
-  retains ten submission attempts. The full-control ceiling is 3,344 calls
-  including up to 228 decisions, excluding infrastructure retries.
-- Check `notebook_status.remaining`. Ten successive errors or ten requests
-  repeating a one- or two-operation cycle close tools for that stop. An
-  exhausted pool closes tools for the season. Reflection then ends automatically.
-  At an active decision, `action_required` signals that you must submit a
-  football action. Further tool replies count as rejected football attempts.
-  A combined request and action executes neither.
-- The document holds 32,768 Unicode code points. Each `text` or `find` accepts
-  up to 2,048. A read defaults to 2,048 characters. Writes return a version
-  and length. The latest results at the same stop share about 24,576 encoded
-  characters. The newest result always fits in full. Earlier results may drop
-  out of context and can be requested again.
-- Each call uses the usual transport and counts toward usage. OpenRouter
-  reserves against the shared experiment budget. When two current prompts
-  would exceed the remaining funds, it requests a football action and can
-  omit tool results to fit that call. An unaffordable call still stops the
-  run as a provider failure. A call allowance cannot guarantee sufficient
-  funds, provider capacity or time to finish the season.
+- A 38-match season has one budget of 3,344 calls under full control or
+  684 under prematch control. Shorter seasons scale by match count.
+  An isolated touchline snapshot has 14 calls. These totals exclude
+  infrastructure retries.
+- The runner reserves ten football attempts per possible decision. With
+  full control, that leaves 1,064 spare calls at kickoff. An accepted
+  first attempt frees nine more. At full time any unused injury or other
+  extra stops also release their reservations. Check `notebook_status.remaining`
+  for the spare calls available now. Each standalone operation, including an
+  error, report request, edit or full-time reply, spends one.
+- Ten successive errors or ten requests repeating a one- or two-operation
+  cycle close tools for that stop. When no spare calls remain, reflection
+  ends automatically. If `action_required` is true, submit a football action.
+  Further tool replies count as rejected football attempts. Combining a
+  request with an action executes neither.
+- The notebook and individual edits have no benchmark character limit.
+  Model context, output limits, spending caps and transport limits still
+  apply. Keep notes short enough to leave room for a full observation and
+  reply. A document that outgrows the model context can interrupt a run.
+  The runner never silently truncates it.
+- Explicit reads and searches return the rest of the text from the offset
+  or match unless you specify a positive `limit`. Only the list of requested
+  results at this stop uses a rolling window of about 24,576 encoded
+  characters. It always retains the newest result in full. When funds run
+  low, OpenRouter may omit optional results for an action-only call. The
+  notebook stays visible. An unaffordable call stops as a provider failure.
 
-## Worked offline trace
+## Worked offline example
 
-The development fixture in `tests/test_notebook.py` uses simulated Fulham,
-seed 1. An offline client supplies the text. At 60′ against Chelsea in week 20,
-Fulham lead 2–0. The client sends
-
-```json
-{"notebook":{"op":"append","text":"## Week 20 vs Chelsea\nUp 2-0. Keep an outlet. Revisit in week 30.\nRoute: central"}}
-```
-
-The match remains at 60′. After receiving a version 1 receipt the client lowers
-the press and keeps an outlet. The 75′ observation still shows 2–0. The eventual
-2–2 finish is unknown at that stop. The test interrupts play before the next
-kickoff and resumes from disk.
-
-Week 30 against West Ham opens without the text or any `notebook_results`.
-The client asks
+In a scripted Fulham development run with the 2026/27 fixtures and seed 1,
+the manager requested reflection before facing Tottenham in week 20. After
+a 0–2 defeat the offline client sent this request.
 
 ```json
-{"notebook":{"op":"search","find":"Week 20","limit":100}}
+{"notebook":{"op":"append","text":"Week 20 vs TOT ended 0-2. Review shot quality before changing the press."}}
 ```
 
-The same kickoff observation returns with the matching passage at offset 3.
-The client reads the route from the returned text and submits its lineup with
-`"route":"central"`. A control run with identical football actions and no
-notebook requests produces byte-identical match logs. This tests replay and
-isolation. It gives no evidence that notebooks improve scores.
+At kickoff against Liverpool in week 30, `notebook_text` already contained
+that sentence. The client could submit a lineup immediately. It asked for
+the earlier evidence using `{"notebook":{"op":"report","week":20}}`.
+The next call contained the same Liverpool observation, the same notebook
+and the full Tottenham report. The club’s match log was byte-identical to
+the control with identical football actions.
 
-### Measured prompt cost
+### Measuring the cost
 
-For the opening 2026/27 Fulham observation in the standard development
-season, the 38 fixtures add 2,579 JSON characters. The initial request
-counter adds 37. Notebook contents add zero until requested. The common
-reply instructions add 2,605 characters over the short-note contract.
-Each request repeats the observation and instructions. Token counts depend
-on the provider, tokenizer, schema and JSON escaping.
-
-Reproduce these message-content counts offline from the repository root.
+The example adds 72 characters to each subsequent user message until edited.
+A report lookup repeats the entire prompt on the next call. Actual token
+counts depend on JSON escaping, tokenizer and provider. Measure the effect
+of an entry on the message content from the repository root.
 
 ```python
-from prem.brief import REPLY, SHORT_REPLY
-from prem.league import League, Scenario
 from prem.model import Model
-from prem.numbers import SquadNumbers
-from prem.runner import encode
 
-view = SquadNumbers().observe(League(Scenario(roster="2026-27")).observe())
-before = len(encode(view))
-del view["remaining_fixtures"]
-print(before - len(encode(view)))
 model = Model()
 before = len(model.payload({}, None)["messages"][1]["content"])
-model.notebook_status = dict(remaining=1064)
+model.notebook_text = (
+    "Week 20 vs TOT ended 0-2. Review shot quality before changing the press."
+)
 print(len(model.payload({}, None)["messages"][1]["content"]) - before)
-print(len(REPLY) - len(SHORT_REPLY))
 ```
 
 ## History, replay and comparisons
@@ -182,8 +163,8 @@ journals, Markdown and exported replays private to authorized reviewers.
 
 Season manifests identify observation protocol 2 and record the notebook
 policy in `controller.memory`. Codex uses protocol 3, OpenRouter protocol 2
-and Harbor task v5. Start new comparisons in a fresh results directory.
-Older local journals, including `markdown-v1`, can be replayed with their
+and Harbor task v6. Start new comparisons in a fresh results directory.
+Older local journals, including `markdown-v1` and `markdown-v2`, can be replayed with their
 original observations. They cannot be resumed under the new policy or
 mixed into a new model comparison. Rebuild Harbor tasks before running them.
 The frozen engine 1.2 audit keeps its original prompt fingerprint.

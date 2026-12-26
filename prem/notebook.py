@@ -4,39 +4,47 @@ import json
 from copy import deepcopy
 from dataclasses import dataclass
 
-from .decisions import InvalidReply
+from .decisions import MAX_ATTEMPTS, InvalidReply
 from .football import Invalid, require
 
 MAX_NOTE = 400
 CONTEXT_CHARS = 24576
-MAX_CHUNK = 2048
-MAX_DOCUMENT = 32768
 DOCUMENT = "manager-notebook.md"
 JOURNAL = "notebook.jsonl"
+
+# Replay earlier journals with the limits and error receipts they recorded.
 LEGACY_POLICY = dict(
     version="markdown-v1",
     max_note_chars=MAX_NOTE,
-    max_document_chars=MAX_DOCUMENT,
-    max_chunk_chars=MAX_CHUNK,
+    max_document_chars=32768,
+    max_chunk_chars=2048,
     operations_per_decision=4,
     calls_per_reflection=4,
     context="requested results at current stop only",
 )
-
-
-# Pool the existing season allowance, reserving all ten football attempts
-# for every possible stop (kickoff, three scheduled and up to two extra).
-POLICY = dict(
+ON_DEMAND_POLICY = dict(
     version="markdown-v2",
     max_note_chars=MAX_NOTE,
-    max_document_chars=MAX_DOCUMENT,
-    max_chunk_chars=MAX_CHUNK,
+    max_document_chars=32768,
+    max_chunk_chars=2048,
     season_requests=1064,
     prematch_season_requests=304,
     snapshot_requests=4,
     loop_guard=10,
     context_chars=CONTEXT_CHARS,
     context="latest requested results at current stop only",
+)
+
+
+POLICY = dict(
+    version="markdown-v3",
+    max_note_chars=MAX_NOTE,
+    season_calls=3344,
+    prematch_season_calls=684,
+    snapshot_calls=14,
+    loop_guard=10,
+    result_context_chars=CONTEXT_CHARS,
+    context="full notebook every turn and latest requested results at this stop",
 )
 
 
@@ -50,7 +58,8 @@ def request(packet):
     return Request(None if "action" in packet else packet["notebook"])
 
 
-def execute(text, operation, reflection):
+def execute(text, operation, reflection, *, policy=POLICY):
+    chunk = policy.get("max_chunk_chars")
     require(
         isinstance(operation, dict), "Send one notebook operation without an action"
     )
@@ -58,16 +67,19 @@ def execute(text, operation, reflection):
     if op in ("read", "search"):
         allowed = {"op", "offset", "limit"}
         offset = operation.get("offset", 0)
-        limit = operation.get("limit", MAX_CHUNK)
+        limit = operation.get("limit", chunk or max(1, len(text)))
         require(type(offset) is int and 0 <= offset <= len(text), "Invalid offset")
         require(
-            type(limit) is int and 1 <= limit <= MAX_CHUNK, f"Use limit 1–{MAX_CHUNK}"
+            type(limit) is int and limit >= 1 and (chunk is None or limit <= chunk),
+            f"Use limit 1–{chunk}" if chunk else "Use a positive integer limit",
         )
         if op == "search":
             allowed.add("find")
             find = operation.get("find")
             require(
-                isinstance(find, str) and 0 < len(find) <= MAX_CHUNK,
+                isinstance(find, str)
+                and find
+                and (chunk is None or len(find) <= chunk),
                 "Expected a search string in find",
             )
             offset = text.find(find, offset)
@@ -80,8 +92,10 @@ def execute(text, operation, reflection):
     if op in ("write", "append", "replace"):
         value = operation.get("text")
         require(
-            isinstance(value, str) and len(value) <= MAX_CHUNK,
-            f"Expected text up to {MAX_CHUNK} characters",
+            isinstance(value, str) and (chunk is None or len(value) <= chunk),
+            f"Expected text up to {chunk} characters"
+            if chunk
+            else "Expected a text string",
         )
         require(not any(0xD800 <= ord(c) <= 0xDFFF for c in value), "Invalid Unicode")
         if op == "replace":
@@ -89,7 +103,8 @@ def execute(text, operation, reflection):
             require(
                 operation.keys() == {"op", "find", "text"}
                 and isinstance(find, str)
-                and 0 < len(find) <= MAX_CHUNK
+                and find
+                and (chunk is None or len(find) <= chunk)
                 and text.count(find) == 1,
                 "Use a unique, nonempty find string",
             )
@@ -97,9 +112,8 @@ def execute(text, operation, reflection):
         else:
             require(operation.keys() == {"op", "text"}, "Use only op and text")
             updated = text + value if op == "append" else value
-        require(
-            len(updated) <= MAX_DOCUMENT, f"Notebook exceeds {MAX_DOCUMENT} characters"
-        )
+        if cap := policy.get("max_document_chars"):
+            require(len(updated) <= cap, f"Notebook exceeds {cap} characters")
         return updated, dict(op=op)
     if operation == {"op": "reflect"} and not reflection:
         return text, dict(op="reflect")
@@ -150,17 +164,19 @@ def context(results):
 
 
 class Notebook:
-    def __init__(self, folder=None, scenario=None, *, legacy=False):
-        self.legacy = legacy
+    def __init__(self, folder=None, scenario=None, *, policy=POLICY):
+        self.policy = policy
         self.reports = {}
-        self.allowance = POLICY["season_requests"]
-        if scenario:
-            if scenario.control == "prematch":
-                self.allowance = POLICY["prematch_season_requests"]
-            self.allowance = self.allowance * scenario.weeks // 38
-        elif folder is None:
-            # A standalone snapshot has only its own existing call budget.
-            self.allowance = POLICY["snapshot_requests"]
+        self.weeks = scenario.weeks if scenario else 1
+        self.stops = 1 if not scenario or scenario.control == "prematch" else 6
+        if policy == ON_DEMAND_POLICY:
+            key = "prematch_season_requests" if self.stops == 1 else "season_requests"
+            self.budget = policy[key] * self.weeks // 38
+        elif policy == POLICY:
+            key = "prematch_season_calls" if self.stops == 1 else "season_calls"
+            self.budget = (
+                policy[key] * self.weeks // 38 if scenario else policy["snapshot_calls"]
+            )
         self.folder = folder
         self.text = ""
         self.version = 0
@@ -184,7 +200,7 @@ class Notebook:
                 "No full-time turn in standalone snapshots",
             )
             if (
-                not self.legacy
+                self.policy != LEGACY_POLICY
                 and isinstance(operation, dict)
                 and operation.get("op") == "report"
             ):
@@ -193,7 +209,9 @@ class Notebook:
                     op="report", report=lookup(self.reports, where, operation)
                 )
             else:
-                updated, result = execute(self.text, operation, reflection)
+                updated, result = execute(
+                    self.text, operation, reflection, policy=self.policy
+                )
         except Invalid as exc:
             updated, result = self.text, dict(error=str(exc))
         if updated != self.text:
@@ -231,13 +249,30 @@ class Notebook:
             and event["phase"] == where["phase"]
         ]
 
-    def status(self, events):
-        if self.legacy:
-            return dict(remaining=4 - len(events))
-        remaining = self.allowance - len(self.events)
-        if not remaining:
-            return dict(remaining=0, reason="Notebook allowance used")
-        span = POLICY["loop_guard"]
+    def available(self, where, rows):
+        # Only count committed football attempts before this stop. During
+        # replay the journal may already contain the rest of the season.
+        reflection = where["phase"] == "full_time"
+        completed = rows[: where["decision"] - int(not reflection)]
+        spent = len(self.events) + sum(row["attempts"] for row in completed)
+        future = (self.weeks - where["week"]) * self.stops
+        if not reflection:
+            # Reserve all attempts here, including any rejections so far.
+            played = sum(row["week"] == where["week"] for row in completed)
+            future += self.stops - played
+        return self.budget - spent - future * MAX_ATTEMPTS
+
+    def status(self, events, where, rows):
+        if self.policy == LEGACY_POLICY:
+            return dict(remaining=self.policy["operations_per_decision"] - len(events))
+        remaining = (
+            self.budget - len(self.events)
+            if self.policy == ON_DEMAND_POLICY
+            else self.available(where, rows)
+        )
+        if remaining <= 0:
+            return dict(remaining=0, reason="Remaining calls reserved for football")
+        span = self.policy["loop_guard"]
         if len(events) >= span:
             recent = events[-span:]
             requests = [event["request"] for event in recent]
@@ -251,12 +286,12 @@ class Notebook:
                 )
         return dict(remaining=remaining)
 
-    def consult(self, controller, where, view, correction):
+    def consult(self, controller, where, view, correction, *, rows=()):
         """Only a reply to an explicit action-only prompt can use a football retry."""
         events = self.current(where)
         reflection = where["phase"] == "full_time"
         while True:
-            status = self.status(events)
+            status = self.status(events, where, rows)
             if reflection and (
                 not status["remaining"]
                 or (events and events[-1]["result"].get("op") == "done")
@@ -264,6 +299,7 @@ class Notebook:
                 return
             if not status["remaining"]:
                 status["action_required"] = True
+            controller.notebook_text = self.text
             controller.notebook_status = status
             controller.notebook_results = context([event["result"] for event in events])
             note = controller.note
@@ -275,6 +311,7 @@ class Notebook:
                 answer = Request(None)
             finally:
                 controller.notebook_results = []
+                controller.notebook_text = ""
                 controller.notebook_status = None
                 if reflection:
                     controller.note = note
@@ -319,7 +356,7 @@ class Notebook:
                 require(row.get("source") != "adaptive", "Notebook at delegated stop")
             current = self.current(where)
             require(
-                self.status(current)["remaining"] > 0
+                self.status(current, where, rows)["remaining"] > 0
                 and not any(e["result"].get("op") == "done" for e in current),
                 "Excess notebook operation",
             )

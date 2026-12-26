@@ -180,7 +180,8 @@ class ReportTests(unittest.TestCase):
                         return tool("reflect")
                 if week == 30:
                     if not results:
-                        self.assertNotIn("Week 20 reviewed", encode(state))
+                        self.assertIn("Week 20 reviewed", state["notebook_text"])
+                        self.assertNotIn("notebook_results", state)
                         self.assertNotIn("events", obs)
                         return tool("report", week=20)
                     self.assertEqual(results[0]["report"], reflected[20])
@@ -217,6 +218,7 @@ class ReportTests(unittest.TestCase):
         def fresh(body):
             state = json.loads(body["messages"][-1]["content"])
             self.assertEqual(state["note"], "")
+            self.assertEqual(state["notebook_text"], "")
             if not state.get("notebook_results"):
                 return tool("report", week=20)
             self.assertIn("error", state["notebook_results"][0])

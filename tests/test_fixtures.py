@@ -107,11 +107,13 @@ class FixtureTests(unittest.TestCase):
                 if not results:
                     starts.append(state)
                     self.assertEqual(state["note"], "")
+                    self.assertEqual(state["notebook_text"], "")
                     return tool("report", week=1)
                 self.assertEqual(results[0]["length"], 0)
                 self.assertIn("error", results[0])
                 if len(results) == 1:
                     return tool("append", text="Season started")
+            self.assertEqual(state["notebook_text"], "Season started")
             return fake_client(body)
 
         args = "prem evaluate --roster 2026-27 --club CHE --manager fake --trials dev --root".split()

@@ -122,8 +122,10 @@ class HarborTests(unittest.TestCase):
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
+                    page = "First page" + (" extra notes" * 3000)
                     start = play()
                     self.assertNotIn("seed", encode(start))
+                    self.assertEqual(start["notebook_text"], "")
                     plan = scripted(start["observation"])
                     bad = dict(turn=1, action=dict(plan, formation="4-3-3"))
                     retry = play(bad)
@@ -148,6 +150,8 @@ class HarborTests(unittest.TestCase):
                     final = None
                     while not view["done"]:
                         obs = view["observation"]
+                        if view["turn"] > 10:
+                            self.assertEqual(view["notebook_text"], page)
                         if obs["phase"] == "full_time":
                             final = obs
                             view = play(
@@ -170,24 +174,27 @@ class HarborTests(unittest.TestCase):
                             view = play(
                                 dict(
                                     turn=10,
-                                    notebook=dict(op="append", text="First page"),
+                                    notebook=dict(op="append", text=page),
                                 )
                             )
                             self.assertEqual(view["correction"]["attempt"], 10)
                             self.assertEqual(view["observation"], start["observation"])
                             self.assertEqual(view["notebook_results"][0]["version"], 1)
-                            for op in ["read", "read", "read", "reflect"]:
-                                view = play(
-                                    dict(turn=view["turn"], notebook=dict(op=op))
-                                )
+                            # Request excerpts so all five receipts fit together.
+                            for operation in [
+                                dict(op="read", limit=10),
+                                dict(op="read", offset=10, limit=10),
+                                dict(op="search", find="notes", limit=5),
+                                dict(op="reflect"),
+                            ]:
+                                view = play(dict(turn=view["turn"], notebook=operation))
+                                self.assertEqual(view["notebook_text"], page)
                             self.assertEqual(view["correction"]["attempt"], 10)
                             self.assertEqual(len(view["notebook_results"]), 5)
                         elif view["turn"] == 16:
                             self.assertNotIn("notebook_results", view)
                             view = play(dict(turn=16, notebook=dict(op="read")))
-                            self.assertEqual(
-                                view["notebook_results"][0]["text"], "First page"
-                            )
+                            self.assertEqual(view["notebook_results"][0]["text"], page)
                         view = play(
                             dict(
                                 turn=view["turn"],

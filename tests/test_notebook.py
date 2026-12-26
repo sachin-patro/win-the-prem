@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from prem.football import Invalid
 from prem.league import Scenario
 from prem.model import Model, fake_client
-from prem.notebook import DOCUMENT, JOURNAL, MAX_CHUNK, MAX_DOCUMENT, POLICY, execute
+from prem.notebook import DOCUMENT, JOURNAL, ON_DEMAND_POLICY, POLICY, execute
 from prem.runner import encode, lines, read, replay, run, save
 from prem.study import check_protocol, paired
 from prem.viewer import season
@@ -30,32 +30,37 @@ class NotebookTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
 
-    def test_on_demand_search_after_resume_and_identical_football(self):
+    def test_persistent_notebook_after_resume_and_identical_football(self):
         sc = Scenario()
         text = "## Week 20 vs Chelsea\nUp 2-0. Keep an outlet. Revisit in week 30.\nRoute: central"
-        observed = []
+        paused_once = False
+        week_30_calls = 0
+        saved = ""
 
         def client(body):
+            nonlocal paused_once, week_30_calls, saved
             state = json.loads(body["messages"][-1]["content"])
             obs = state["observation"]
             results = state.get("notebook_results", [])
             self.assertNotIn("seed", encode(state))
             if not results:
                 self.assertNotIn("notebook_results", state)
-                self.assertNotIn("Keep an outlet", encode(body))
+            if obs.get("week") == 1:
+                saved = ""
+            self.assertEqual(state["notebook_text"], saved)
             if obs.get("stop") == "20-FUL-CHE@60":
                 if not results:
+                    saved = text
                     return tool("append", text=text)
                 self.assertEqual(results[0]["version"], 1)
                 self.assertNotIn("text", results[0])
-            if obs.get("week") == 21 and not observed:
-                observed.append("paused")
+            if obs.get("week") == 21 and not paused_once:
+                paused_once = True
                 raise KeyboardInterrupt
             if obs.get("week") == 30:
-                observed.append(obs)
-                if not results:
-                    return tool("search", find="Week 20", limit=100)
-                route = results[0]["text"].split("Route: ")[1]
+                week_30_calls += 1
+                self.assertFalse(results)
+                route = state["notebook_text"].split("Route: ")[1]
                 action = json.loads(
                     fake_client(body)["choices"][0]["message"]["content"]
                 )["action"]
@@ -69,15 +74,13 @@ class NotebookTests(unittest.TestCase):
         manager = Model(client=client)
         result = run(sc, "fake", manager, self.root, resume=True)
         self.assertTrue(result["complete"])
-        self.assertEqual(observed[1], observed[2])
-        self.assertEqual(result["calls"], result["attempts"] + 3)
-        self.assertEqual(result["tokens"], 34)
-        append, search = lines(folder / JOURNAL)
+        self.assertEqual(week_30_calls, 1)
+        self.assertEqual(result["calls"], result["attempts"] + 2)
+        self.assertEqual(result["tokens"], 17)
+        (append,) = lines(folder / JOURNAL)
         self.assertEqual(
             (append["week"], append["minute"], append["opponent"]), (20, 60, "CHE")
         )
-        self.assertEqual(search["week"], 30)
-        self.assertEqual(search["result"]["text"], text[3:])
         self.assertTrue(replay(folder).done)
         plain = run(sc, "fake", Model(), self.root / "plain")
         plain_folder = self.root / "plain" / plain["run"]
@@ -122,6 +125,7 @@ class NotebookTests(unittest.TestCase):
             obs = state["observation"]
             results = state.get("notebook_results", [])
             if obs.get("week") == 1:
+                self.assertEqual(state["notebook_text"], original)
                 self.assertEqual(state["note"], "Retry")
                 self.assertEqual(state["correction"]["attempt"], 2)
                 self.assertEqual(len(results), 1)
@@ -133,6 +137,7 @@ class NotebookTests(unittest.TestCase):
                 if len(results) == 1:
                     return tool("replace", find="Tactics", text="Old plan")
                 self.assertEqual(results[1]["version"], 2)
+                self.assertEqual(state["notebook_text"], revised)
             else:
                 self.assertNotIn("notebook_results", state)
             return fake_client(body)
@@ -231,6 +236,7 @@ class NotebookTests(unittest.TestCase):
         def finish(body):
             state = json.loads(body["messages"][-1]["content"])
             self.assertEqual(state["observation"]["phase"], "full_time")
+            self.assertEqual(state["notebook_text"], "Season review")
             self.assertEqual(state["notebook_results"][0]["version"], 1)
             return tool("done")
 
@@ -242,14 +248,14 @@ class NotebookTests(unittest.TestCase):
         self.assertTrue(replay(folder).done)
 
     def test_scoped_markdown_and_bounds(self):
-        text = "a" * MAX_DOCUMENT
+        text = "a" * 40000
         for invalid in [
             {"op": "read", "path": "../manifest.json"},
             {"op": "shell"},
             {"op": "read", "offset": False},
-            {"op": "append", "text": "x"},
-            {"op": "read", "limit": MAX_CHUNK + 1},
-            {"op": "write", "text": "x" * (MAX_CHUNK + 1)},
+            {"op": "append", "text": None},
+            {"op": "read", "limit": 0},
+            {"op": "write", "text": "\ud800"},
             {"op": "replace", "find": "a", "text": ""},
             {"op": "done"},
             None,
@@ -263,17 +269,41 @@ class NotebookTests(unittest.TestCase):
             execute(text, dict(op="search", find="missing"), False)[1]["offset"], -1
         )
 
-    def test_large_requested_results_drop_out_of_context_but_stay_in_journal(self):
-        text = "⚽" * MAX_CHUNK
+    def test_free_form_edits_and_replay_of_old_bounds(self):
+        passage = "x" * 5000
+        text = "Notes\n" + passage + "!"
+        for op in [dict(op="write", text=text), dict(op="append", text=text)]:
+            self.assertEqual(execute("", op, False)[0], text)
+            with self.assertRaisesRegex(Invalid, "2048"):
+                execute("", op, False, policy=ON_DEMAND_POLICY)
+        self.assertEqual(
+            execute(text, dict(op="search", find=passage, limit=5000), False)[1][
+                "text"
+            ],
+            passage,
+        )
+        self.assertEqual(
+            execute(text, dict(op="replace", find=passage, text="y" * 40000), False)[0],
+            "Notes\n" + "y" * 40000 + "!",
+        )
+        with self.assertRaisesRegex(Invalid, "32768"):
+            execute(
+                "a" * 32768, dict(op="append", text="!"), False, policy=ON_DEMAND_POLICY
+            )
+
+    def test_large_requested_results_drop_out_of_context_but_not_the_notebook(self):
+        text = "⚽" * 40000
 
         def client(body):
             state = json.loads(body["messages"][-1]["content"])
             if state["observation"]["phase"] != "prematch":
+                self.assertEqual(state["notebook_text"], text)
                 self.assertNotIn("notebook_results", state)
                 return fake_client(body)
             results = state.get("notebook_results", [])
             if not results:
                 return tool("write", text=text)
+            self.assertEqual(state["notebook_text"], text)
             if results[-1]["op"] == "write":
                 return tool("read")
             if results[-1]["offset"] == 0:
@@ -309,8 +339,14 @@ class NotebookTests(unittest.TestCase):
         self.assertTrue(result["complete"])
         self.assertEqual(seen[0], seen[1])
         self.assertEqual(len(seen[1]["notebook_results"]), 16)
-        self.assertNotIn("notebook_results", seen[2])
+        # Week 1 released nine unused attempts, all spent on edits in week 2.
+        self.assertEqual(len(seen[2]["notebook_results"]), 9)
+        self.assertEqual(
+            seen[2]["notebook_text"],
+            "".join(str(i) for n in (16, 9) for i in range(n, 0, -1)),
+        )
         self.assertEqual((result["invalid"], result["attempts"]), (0, 2))
+        self.assertEqual(result["calls"], 16 + 9 + 2 + 1)
         self.assertTrue(replay(self.root / result["run"]).done)
 
     def test_resuming_at_kickoff_does_not_reopen_previous_reflection(self):
@@ -381,7 +417,7 @@ class NotebookTests(unittest.TestCase):
         path = self.root / result["run"] / "manifest.json"
         info = read(path)
         save(self.root / "report.json", dict(pairs=[dict(candidate=result["run"])]))
-        for policy in (None, dict(POLICY, max_chunk_chars=500)):
+        for policy in (None, ON_DEMAND_POLICY, dict(POLICY, season_calls=500)):
             if policy:
                 info["controller"]["memory"] = policy
             else:

@@ -37,6 +37,10 @@ class CodexTests(unittest.TestCase):
                 json.loads(Path(opts["cwd"], "action.json").read_text()), schema(obs)
             )
             results = payload.get("notebook_results", [])
+            empty = obs.get("week") == 1 and obs["phase"] == "prematch" and not results
+            self.assertEqual(
+                payload["notebook_text"], "" if empty else "Review pressing."
+            )
             if obs["phase"] == "full_time":
                 finals.append(obs)
                 packet = dict(notebook=dict(op="done"))
