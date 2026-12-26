@@ -10,12 +10,13 @@ class Manager:
     def __init__(self, label, exchange):
         self.metadata = {
             "model": label,
-            "protocol": "harbor-v5",
+            "protocol": "harbor-v6",
             "memory": POLICY.copy(),
             "player_ids": PLAYER_IDS,
         }
         self.exchange = exchange
         self.turn = 0
+        self.notebook_text = ""
         self.notebook_results = []
         self.notebook_status = None
         self.note = ""
@@ -26,6 +27,7 @@ class Manager:
         packet = self.exchange(
             dict(
                 turn=self.turn,
+                notebook_text=self.notebook_text,
                 notebook_status=self.notebook_status,
                 observation=obs,
                 correction=error,

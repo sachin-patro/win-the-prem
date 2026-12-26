@@ -109,6 +109,9 @@ class OpenRouterTests(unittest.TestCase):
             self.assertEqual(len(sent), 2)
             self.cli(*args, "--max-cost-usd", "1", "--resume")
         self.assertEqual(sent[1], sent[2])
+        self.assertEqual(
+            [s["notebook_text"] for s in sent], [""] + ["Check fitness."] * 4
+        )
         self.assertEqual(len(sent), 5)
         self.assertNotIn("notebook_results", sent[3])
         self.assertEqual(sent[4]["notebook_results"][0]["text"], "Check fitness.")
