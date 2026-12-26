@@ -13,13 +13,6 @@ from .rosters import CURRENT
 from .runner import encode, lines, read
 from .scenarios import SIGNALS, friendly, load
 
-# Embedded in the page so that a replay works offline.
-FONTS = {
-    "__PIXEL__": "vt323-latin-400-normal.woff2",
-    "__PLEX__": "ibm-plex-mono-latin-400-normal.woff2",
-    "__PLEX_BOLD__": "ibm-plex-mono-latin-600-normal.woff2",
-}
-
 
 def season(folder):
     info = read(folder / "manifest.json")
@@ -137,21 +130,28 @@ def data(root, index=1):
     return dict(runs=[season(root)])
 
 
-def render(root, index=1, output=None):
+def render(root, index=1, output=None, crests=None):
+    """Pass a function that maps club codes to crest SVGs to show real crests."""
     root = Path(root)
+    content = data(root, index)
+    seen = {
+        code
+        for run in content.get("runs") or content["cases"][0]["runs"]
+        for week in run["weeks"]
+        for game in week["games"]
+        for code in (game["home"], game["away"])
+    }
     bundle = dict(
-        **data(root, index), clubs={c: v[0] for c, v in (CLUBS | CURRENT).items()}
+        **content,
+        clubs={c: v[0] for c, v in (CLUBS | CURRENT).items()},
+        crests=crests(sorted(seen)) if crests else {},
     )
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     web = Path(__file__).with_name("web")
-    style = (web / "replay.css").read_text()
-    for marker, font in FONTS.items():
-        encoded = base64.b64encode((web / "fonts" / font).read_bytes()).decode()
-        style = style.replace(marker, encoded)
     template = (
         (web / "replay.html")
         .read_text()
-        .replace("__STYLE__", style)
+        .replace("__STYLE__", (web / "replay.css").read_text())
         .replace("__SCRIPT__", (web / "replay.js").read_text())
     )
     path = Path(output) if output else root / "replay.html"

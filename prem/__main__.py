@@ -190,9 +190,11 @@ def calibration(args):
 
 
 def view(args):
+    from .crests import load
     from .viewer import render
 
-    print(render(args.path, args.pair, args.output))
+    crests = None if args.no_crests else load
+    print(render(args.path, args.pair, args.output, crests))
 
 
 def squad_list(args):
@@ -272,6 +274,11 @@ def main():
     viewer.add_argument("path")
     viewer.add_argument("--pair", type=int, default=1)
     viewer.add_argument("--output")
+    viewer.add_argument(
+        "--no-crests",
+        action="store_true",
+        help="use short club names and skip the crest download",
+    )
     viewer.set_defaults(run=view)
     for cmd in (league, evaluate, study):
         add_options(cmd)

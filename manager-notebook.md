@@ -156,7 +156,7 @@ atomic copy of the latest text. Resume rebuilds it from the journal, discards
 a torn tail and restores the current stop’s results and remaining allowance.
 Direct edits to the exported file are outside this protocol.
 
-In the reviewer’s **Decisions in detail** view, expand a request to inspect its input
+Under **Every decision in full** in a replay, expand a request to inspect its input
 and result. Text is escaped, including Markdown containing HTML. The play that
 followed appears separately. Full-time entries appear at minute 90. Keep
 journals, Markdown and exported replays private to authorized reviewers.

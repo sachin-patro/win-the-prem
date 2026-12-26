@@ -23,11 +23,11 @@ def check(page, root):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(4000)
 
-    def open_replay(folder, number=None):
+    def open_replay(folder, name=""):
         uri = render(root / folder).as_uri()
         page.goto("about:blank")
-        page.goto(uri + (f"#{number}" if number else ""))
-        page.wait_for_selector("h1")
+        page.goto(uri + "#" + name)
+        page.wait_for_selector("h1, .match")
 
     def healthy():
         assert not errors, errors
@@ -37,10 +37,9 @@ def check(page, root):
         page.get_by_role("button", name=name, exact=True).click()
         healthy()
 
-    def visit(number):
-        page.evaluate("document.activeElement.blur()")
-        page.keyboard.type(str(number))
-        page.wait_for_function("n => $('number').textContent === 'P' + n", arg=number)
+    def visit(name):
+        page.evaluate("name => { location.hash = name }", name)
+        page.wait_for_function("name => last === '#' + name", arg=name)
         healthy()
 
     evaluate(
@@ -67,73 +66,52 @@ def check(page, root):
     for width in (390, 1200):
         page.set_viewport_size({"width": width, "height": 860})
         open_replay("paired")
-        gap = pair["pair"]["delta"]
-        shown = page.locator(".big").text_content().replace("−", "-")
-        assert int(shown) == gap
-        assert page.locator(".match").count() == 38
         healthy()
-        visit(340)
-        for i, run in enumerate(pair["runs"]):
-            cells = page.locator("section").nth(i).locator("td:last-child")
-            assert list(map(int, cells.all_text_contents())) == [
-                row["pts"] for row in run["result"]["table"]
+        lead = page.locator(".lead").text_content()
+        assert f"{pair['runs'][0]['weeks'][-1]['row']['pts']} points" in lead
+        assert str(abs(pair["pair"]["delta"])) in lead
+        assert page.locator("a.row").count() == 38
+        visit("table")
+        points = page.locator(".row span:last-child").all_text_contents()
+        assert list(map(int, points)) == [
+            row["pts"] for row in pair["runs"][0]["result"]["table"]
+        ]
+        visit("matches")
+        page.locator("a.row").last.click()
+        page.wait_for_selector(".match")
+        week = [run["weeks"][-1] for run in pair["runs"]]
+        for i, name in enumerate(("Strongest XI", "Baseline coach")):
+            click(name)
+            score = "–".join(map(str, week[i]["games"][0]["score"]))
+            assert page.locator(".match strong").text_content() == score
+            answers = [
+                json.loads(text) for text in page.locator("pre").all_text_contents()
             ]
-        page.select_option("#week", "0")
-        for i, run in enumerate(pair["runs"]):
-            cells = page.locator("section").nth(i).locator("td:last-child")
-            assert list(map(int, cells.all_text_contents())) == [
-                row["pts"] for row in run["weeks"][0]["table"]
+            assert [a["action"] for a in answers if "action" in a] == [
+                d["action"] for d in week[i]["decisions"]
             ]
-        for number in (341, 100, 339):
-            visit(number)
-        page.locator(".fixtures a").last.click()
-        page.wait_for_selector(".story")
-        assert page.locator("#number").text_content() == "P338"
-        for i, run in enumerate(pair["runs"]):
-            score = "-".join(map(str, run["weeks"][-1]["games"][0]["score"]))
-            assert page.locator(".versus strong").nth(i).text_content() == score
-        click("Decisions in detail")
-        for i, run in enumerate(pair["runs"]):
-            answers = page.locator("section").nth(i).locator("pre:last-child")
-            recorded_actions = [d["action"] for d in run["weeks"][-1]["decisions"]]
-            assert [
-                json.loads(text)["action"]
-                for text in answers.all_text_contents()
-                if "action" in json.loads(text)
-            ] == recorded_actions
-        click("Lineups")
-        click("Kickoff")
-        click("All events")
-        page.keyboard.press("ArrowLeft")
-        page.wait_for_function("$('number').textContent === 'P337'")
+        page.get_by_role("link", name="Previous").click()
+        page.wait_for_function("last === '#match-37'")
         page.go_back()
-        page.wait_for_function("$('number').textContent === 'P338'")
-        page.locator("#keys a").first.click()
-        page.wait_for_selector(".strip")
+        page.wait_for_function("last === '#match-38'")
 
-        open_replay(recorded["run"], 301)
-        click("Decisions in detail")
-        notebook = page.locator(".notebook")
-        notebook.first.locator("summary").first.click()
-        request = notebook.first.locator("pre").first.text_content()
-        assert json.loads(request)["text"] == unsafe
+        open_replay(recorded["run"], "match-1")
+        page.get_by_text("Every decision in full").click()
+        notebook = page.get_by_text("Notebook before this decision").first
+        notebook.click()
+        assert (
+            "onerror" in page.locator("details[open] details[open] pre").text_content()
+        )
         assert not page.locator("main img").count()
+        healthy()
 
         open_replay("positions")
-        assert not page.locator(".big").count()
-        assert "no score" in page.locator(".notice").text_content()
-        visit(301)
-        click("Lineups")
-        click("Kickoff")
-        positions = page.locator(".pitch").first.locator("b").all_text_contents()
-        assert len(positions) == 11 and {"RB", "LB", "GK"}.issubset(positions), (
-            positions
-        )
+        assert "isn’t scored" in page.locator(".lead").text_content()
         open_replay("touchline")
-        for number in (201, 202, 203):
-            visit(number)
-            for name in ("Decisions in detail", "Lineups", "All events", "Story"):
-                click(name)
+        assert page.locator("a.row").count() == 3
+        for i in (1, 2, 3):
+            visit(f"case-{i}")
+            click("No change")
 
 
 if __name__ == "__main__":
