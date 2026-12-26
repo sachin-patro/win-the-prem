@@ -336,6 +336,58 @@ class OpenRouterTests(unittest.TestCase):
             self.assertEqual(row["summary"]["model_rank"], 1)
             self.assertEqual(row["diagnostics"]["attempts"], 38)
 
+    def test_exhausted_model_does_not_block_later_models(self):
+        args = (
+            "evaluate",
+            "--manager",
+            "openrouter",
+            "--roster",
+            "2026-27",
+            "--control",
+            "prematch",
+            "--trials",
+            "dev",
+            "--max-cost-usd",
+            "20",
+            "--model",
+            "bad/model",
+            "--model",
+            MODEL,
+        )
+        calls = {"bad/model": 0, MODEL: 0}
+        outage = True
+
+        def reply(body):
+            nonlocal outage
+            model = body["model"]
+            calls[model] += 1
+            if model == MODEL and calls[MODEL] == 2 and outage:
+                outage = False
+                raise TimeoutError()
+            data = respond(body)
+            if model == "bad/model":
+                data["choices"][0]["message"]["content"] = '{"action": {"form'
+            return data
+
+        with patch("prem.openrouter.post", side_effect=reply):
+            # An outage still pauses the comparison. Resuming passes the
+            # exhausted model without another call and finishes the next one.
+            for expected in (2, 3 * 38 + 1, 3 * 38 + 1):
+                with self.assertRaises(SystemExit) as failed:
+                    self.cli(*args, *(["--resume"] if calls[MODEL] else []))
+                self.assertEqual(failed.exception.code, 1)
+                self.assertEqual(calls, {"bad/model": 10, MODEL: expected})
+        rows = read(self.root / "comparison.json")
+        self.assertEqual(
+            [r["status"] for r in rows],
+            ["incomplete", "not_started", "not_started"] + ["complete"] * 3,
+        )
+        bad, good = rows[0], rows[3]
+        self.assertEqual(bad["diagnostics"]["failure_type"], "attempts_exhausted")
+        self.assertIsNone(bad["summary"]["mean"])
+        self.assertEqual(good["summary"]["mean"], 0)
+        self.assertIsNone(good["summary"]["model_rank"])
+
     def test_shared_limit_across_models_and_restarts(self):
         with patch("prem.openrouter.post", side_effect=respond) as post:
             args = (

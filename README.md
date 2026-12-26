@@ -215,8 +215,10 @@ Ten rejections end the episode **incomplete and unscored**. No scripted
 coach takes over. Provider errors and budget stops are separate from
 rejected decisions. Resume after an interruption with `--resume` and the
 original settings. Saved rejections in `pending.json` still count toward
-the ten attempts. An exhausted episode stays closed. Use a fresh root for
-another run. Historical two-attempt runs keep their original reports and
+the ten attempts. An exhausted episode stays closed. Its model can no longer
+qualify, so `evaluate` leaves that model's remaining seasons **not started**
+and continues with the next model. Provider errors and budget stops still
+pause the whole comparison. Use a fresh root for another run. Historical two-attempt runs keep their original reports and
 can still be replayed.
 
 A completed 38-match pair earns the points difference against the separate
