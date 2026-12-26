@@ -112,7 +112,7 @@ python3 -m harbor_prem --agent openrouter --model provider/model \
   --club CHE --preset smoke --max-cost-usd 0.50
 ```
 
-The host agent uses the same [price and spending checks](../README.md#how-spending-works)
+The host agent uses the same [price and spending checks](../docs/models.md#how-spending-works)
 as the local runner. The key stays out of the task, Docker containers and
 verifier. Each launch creates a fresh budget under `runs/harbor/`. Its
 `openrouter-usage.json` sits alongside `jobs/`. For a shared budget across

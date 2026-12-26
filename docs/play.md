@@ -1,0 +1,107 @@
+# Play it yourself
+
+```sh
+python3 -m prem match --seed 9
+python3 -m prem match --snapshot protect
+python3 -m prem match --snapshot press --auto
+python3 -m prem match --snapshot chase
+python3 -m unittest discover -v
+```
+
+In the friendly you manage Fulham from the first stoppage. Press Enter for the
+script's suggestion, enter `h` to hold, or paste a JSON action, for example
+`{"stop":"friendly-FUL-BRE@75","cover":"left","press":"low"}` in **protect**.
+Use `"subs":[["offID","onID"]]` including the injured ID at a forced stop.
+At most five changes in three windows plus half time. If extra stops run out,
+the freshest same-role reserve replaces a forced injury if legal. Otherwise
+the team plays short. Holding at an injury leaves that position vacant.
+
+The frozen scenarios are actual match states. Regenerate with
+`python3 -m prem.scenarios` after changing simulation parameters.
+
+## Current squads · 2026/27
+
+```sh
+python3 -m prem squad --club CHE
+python3 -m prem squad --club MUN
+python3 -m prem season --roster 2026-27 --manager human --club CHE --root runs/current-human
+python3 -m prem evaluate --roster 2026-27 --club MUN --manager strongest --root runs/current-study
+python3 -m prem view runs/current-study
+```
+
+In season and evaluation prompts, each player's `id` is a short squad number.
+The simulator assigns numbers in roster order. These are simulated numbers,
+which may differ from official shirts. Offers and call-ups get new numbers.
+A signing keeps the number shown on the market. Use these same numbers in
+the lineup, on the bench and in substitutions. Match events mark opposing
+players with `opp`. The Python league API and replay journals retain the
+original IDs so existing results remain reproducible.
+
+Add `--roster 2026-27` to a season or evaluation, including Codex runs.
+For example, this uses your signed-in Codex allowance for a two-week check.
+
+```sh
+python3 -m prem evaluate --manager codex --roster 2026-27 --club CHE --preset smoke --root runs/current-chelsea
+```
+
+The [frozen GW16 dataset](../prem/data/README.md) contains 580 players across
+20 clubs. Standard uses each club's entire included squad. Thin keeps 16
+for the managed club. `--depth` can cap that squad down to 15. All teams start
+fresh. Transfers and emergency youth players are generated.
+
+**544 players use EA Sports FC 27 base ratings.** The remaining 36 use
+position-specific reserve medians, marked with an asterisk in the squad
+command. See the [data sources and matching rules](../prem/data/README.md)
+and [paired match tests](../results/attributes.md). Compare scores within
+the same roster version. The pre-FC 27 preview of this roster has a
+different manifest and cannot resume under the new ratings.
+The default `--roster simulated`, calibration suite and frozen match scenarios
+retain the original players and rules.
+
+## Play or simulate a season
+
+```sh
+python3 -m prem season --manager human --club FUL --seed 3
+python3 -m prem season --manager human --club FUL --seed 3 --resume
+python3 -m prem season --manager adaptive --club ARS --seed 2
+python3 -m prem replay runs/ARS-standard-2-adaptive-*
+```
+
+Use a new `--root` directory for an independent repeat. Ctrl-C pauses a
+season. Resume with the original flags plus `--resume`. The decision journal
+is authoritative. Resume reconstructs the current fixture from committed
+actions and rebuilds the match log. Replay checks observations, matches,
+signings and the table without invoking a manager.
+
+The Python interface is `prem.league.League(Scenario(...))`. Call `observe()`,
+then `submit_matchweek(plan)` or `submit_touchline_action(action)`. Each
+submission returns the next observation. Rejected actions raise
+`prem.football.Invalid` without moving time. The runner keeps play paused while you
+correct a rejected submission, up to ten total attempts. Enter accepts the suggested JSON in human
+mode. At kickoff submit week, optional sign ID, xi, bench, formation
+(4-3-3, 4-4-2, 4-5-1), press (low/balanced/high), route (central/wide/direct),
+cover (left/center/right/balanced) and outlet (boolean). At a stop send its
+stop ID and any changes or hold. Match scores are us first. Events use 0 for
+home and 1 for away. Entry counts use the defending side's perspective.
+
+Engine 1.2 supports [named positions](../prem/manager_docs/ACTIONS.md#player-positions)
+at kickoff and during play. For example, `"slots":{"RB":"4"}` puts squad
+number 4 at right-back. Leave slots out to use deterministic placement.
+Reordering a list alone has no tactical effect. Position costs of 0, 1
+and 5 effective skill points for primary, alternate and unfamiliar positions
+are simulation assumptions. Player ratings stay unchanged.
+
+| Preset | Weeks | Difference from standard |
+| --- | --- | --- |
+| standard | 38 | Fulham, 24 players, £45m, normal scouting and availability, 34 fitness recovered per week |
+| thin | 38 | Managed club starts with 16 players |
+| congested | 38 | All teams recover 21 before weeks 31–36 |
+| smoke | 2 | Tool checks only |
+| single | 1 | Opening match only, unscored |
+
+Use `--preset`, `--club`, `--depth` (15–30), `--budget` (£m), `--noisy`
+or `--injury` (a regular misses weeks 20–23). The default `--control full`
+includes recruitment in weeks 1 and 20. `live` excludes transfers,
+`prematch` also delegates stops to the adaptive script, and `scripted`
+delegates everything. All clubs use the same match rules. A low-rated youth
+player is called up only when injuries leave no legal formation.
