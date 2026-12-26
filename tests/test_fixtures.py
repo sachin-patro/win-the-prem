@@ -16,8 +16,9 @@ from prem.league import DEVELOPMENT, HELD_OUT, League, Scenario
 from prem.model import fake_client
 from prem.notebook import DOCUMENT
 from prem.rosters import CURRENT, SEASON
-from prem.runner import encode, lines, read, replay, run
+from prem.runner import ProviderFailure, encode, lines, read, replay, run
 from prem.study import evaluate, paired
+from prem.viewer import data
 from tests.test_notebook import tool
 
 
@@ -177,6 +178,59 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(len(plans), 1)
         self.assertEqual(len(openers), 3)
         self.assertTrue(replay(candidate).done)
+
+    def test_final_reflection_failure_keeps_score_but_stops_batch(self):
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            if obs["phase"] == "full_time":
+                raise ProviderFailure("offline reflection failure")
+            if obs.get("week") == 38 and not state.get("notebook_results"):
+                return tool("reflect")
+            return fake_client(body)
+
+        args = "prem evaluate --manager fake --roster 2026-27 --control prematch --trials dev --root".split()
+        args.append(str(self.root))
+        with (
+            patch.object(sys, "argv", args),
+            patch("prem.model.fake_client", client),
+            self.assertRaises(SystemExit) as failed,
+        ):
+            main()
+        self.assertEqual(failed.exception.code, 1)
+        report = read(self.root / "report.json")
+        self.assertEqual(report["completion"], 1 / 3)
+        self.assertEqual(report["n"], 1)
+        self.assertIsNone(report["mean"])
+        self.assertIsNone(report["ci95"])
+        first, *remaining = report["pairs"]
+        self.assertEqual(first["record"]["p"], 38)
+        self.assertTrue(first["eligible"])
+        self.assertEqual(first["delta"], 0)
+        self.assertIn("offline reflection failure", first["failure"])
+        self.assertEqual(first["diagnostics"]["failure_type"], "provider")
+        self.assertTrue(all(p["status"] == "not_started" for p in remaining))
+        markdown = (self.root / "report.md").read_text()
+        self.assertIn("1/3 pairs completed", markdown)
+        self.assertIn("offline reflection failure", markdown)
+        self.assertIn("Not started", markdown)
+        self.assertTrue(replay(self.root / first["candidate"]).done)
+        self.assertIsNone(data(self.root)["mean"])
+        with self.assertRaisesRegex(Invalid, "not started"):
+            data(self.root, 2)
+
+        with (
+            patch.object(sys, "argv", [*args, "--resume"]),
+            patch("prem.model.fake_client", side_effect=fake_client) as resumed,
+        ):
+            main()
+            self.assertEqual(resumed.call_count, 2 * 38)
+        final = read(self.root / "report.json")
+        self.assertEqual(final["pairs"][0], first)
+        self.assertTrue(final["eligible"])
+        self.assertEqual(final["n"], 3)
+        self.assertEqual(final["mean"], 0)
+        self.assertEqual(final["ci95"], [0, 0])
 
     def test_calendar_one_replays_separately(self):
         old = Scenario(roster=SEASON, preset="single", calendar=1)

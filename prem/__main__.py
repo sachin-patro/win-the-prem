@@ -171,7 +171,7 @@ def benchmark(args):
     )
     print({k: v for k, v in result.items() if k != "pairs"})
     print(args.root + "/report.md")
-    return result["completion"] == 1
+    return result["success"]
 
 
 def touch(args):

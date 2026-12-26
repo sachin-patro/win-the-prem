@@ -108,7 +108,7 @@ function about() {
       .join("") +
     (s
       ? `<h3>Run settings</h3><p>${s.roster === "2026-27" ? "2026/27 squads" : "Simulated players"} · ${esc(s.preset)} · Seed ${s.seed}</p>
- ${data.pair ? `<p>Both managers start with the same club and schedule. We compare their league points after 38 matches.</p>${data.n > 1 ? `<p>Average points difference across ${data.n} pairs is ${data.mean}.</p>` : ""}` : ""}`
+ ${data.pair ? `<p>Both managers start with the same club and schedule. We compare their league points after 38 matches.</p>${data.n > 1 && data.mean != null ? `<p>Average points difference across ${data.n} pairs is ${data.mean}.</p>` : ""}` : ""}`
       : `<p>This is one example from ${scenario.summary.rows.length} paired simulations, using seed ${scenario.summary.example_seed}.</p>`);
   $("details").showModal();
 }
