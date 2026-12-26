@@ -12,9 +12,8 @@ from prem.audit import CLUBS, POLICIES, choose, protocol, summarize
 from prem.football import hold
 from prem.league import League, Scenario
 from prem.match import observe
-from prem.runner import lines, read
+from prem.runner import lines, read, run
 from prem.scenarios import SIGNALS, branch, load
-from prem.study import evaluate
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 
@@ -64,23 +63,22 @@ class AuditTests(unittest.TestCase):
             )
 
             # Independently compare the audit with both managers' recorded seasons.
-            evaluate(
-                root, [Scenario(club="FUL", roster="2026-27", calendar=1)], "strongest"
-            )
-            pair = read(root / "report.json")["pairs"][0]
+            # The audit keeps the original adaptive script, not today's reference.
+            sc = Scenario(club="FUL", roster="2026-27", calendar=1)
+            original = run(
+                sc, "fake", lambda obs, error: choose(obs, "adaptive"), root
+            )["run"]
+            strongest = run(sc, "strongest", root=root)["run"]
             ful = next(r for r in rows if r["club"] == "FUL")
-            for key, policy in (("baseline", "adaptive"), ("candidate", "strongest")):
-                folder = root / pair[key]
+            for name, policy in ((original, "adaptive"), (strongest, "strongest")):
+                folder = root / name
                 self.cli("prem", "replay", folder)
                 self.assertEqual(
                     read(folder / "result.json")["record"]["pts"], ful["points"][policy]
                 )
-            self.assertEqual(
-                pair["delta"], ful["points"]["strongest"] - ful["points"]["adaptive"]
-            )
             games = [
                 game
-                for w in lines(root / pair["baseline"] / "matches.jsonl")
+                for w in lines(root / original / "matches.jsonl")
                 for game in w["games"]
             ]
             cards = Counter(

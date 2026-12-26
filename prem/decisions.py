@@ -3,7 +3,8 @@
 from copy import deepcopy
 
 from .config import ROLES, SHAPES
-from .football import Invalid, opening, touchline
+from .football import Invalid
+from .reference import reference as scripted
 
 MAX_ATTEMPTS = 10
 
@@ -19,10 +20,6 @@ class InvalidReply(Invalid):
         super().__init__(message)
         # Limit the amount of untrusted output repeated in the next prompt.
         self.response = raw[:2000] if isinstance(raw, str) else None
-
-
-def scripted(obs):
-    return opening(obs) if obs["phase"] == "prematch" else touchline(obs)
 
 
 def player_label(player):
