@@ -82,7 +82,9 @@ class PositionTests(unittest.TestCase):
     def test_engine_replays_old_order_but_new_matches_are_identical(self):
         def play(engine, reverse):
             league = League(
-                Scenario(seed=9, club="CHE", roster="2026-27", preset="single"),
+                Scenario(
+                    seed=9, club="CHE", roster="2026-27", preset="single", calendar=1
+                ),
                 engine=engine,
             )
             a = opening(league.observe(), strongest=True)

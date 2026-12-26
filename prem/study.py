@@ -17,12 +17,13 @@ from .runner import ProviderFailure, read, run, save
 from .scenarios import SIGNALS, branch, load
 
 
-def check_protocol(root):
+def check_protocol(root, scenario=None):
     # Do not overwrite a saved report (or start fresh paid calls on --resume)
     # when the original run used a different decision policy.
     root = Path(root)
     if (root / "report.json").is_file():
         saved = read(root / "report.json")
+        expected = scenario.manifest() if scenario else None
         for pair in saved["pairs"]:
             info = read(root / pair["candidate"] / "manifest.json")
             require(
@@ -30,6 +31,14 @@ def check_protocol(root):
                 "Earlier decision rules. Use a fresh results directory.",
             )
             check_memory(info)
+            if expected:
+                require(
+                    all(
+                        info.get(k) == expected.get(k)
+                        for k in ("calendar", "fixtures_sha256", "seed_policy")
+                    ),
+                    "Different calendar or seed policy. Use a fresh results directory.",
+                )
 
 
 def check_memory(info):
@@ -258,9 +267,10 @@ def controller(manager, model, budget=None, run_id=None):
 
 
 def evaluate(root, scenarios, manager, model=None, resume=False, *, budget=None):
-    check_protocol(root)
     pairs = []
     for sc in scenarios:
+        if not pairs:
+            check_protocol(root, sc)
         ids = []
         for kind in ("adaptive", manager):
             policy = controller(kind, model, budget)

@@ -75,7 +75,7 @@ def recover_tail(path):
 def replay(folder, verify=True, *, notebook=None):
     folder = Path(folder)
     info = read(folder / "manifest.json")
-    sc = Scenario(**info["settings"])
+    sc = Scenario(calendar=info["calendar"], **info["settings"])
     legacy = "observation_protocol" not in info
     require(
         info["attempts"] in (2, MAX_ATTEMPTS)

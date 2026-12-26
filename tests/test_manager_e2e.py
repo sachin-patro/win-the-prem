@@ -185,10 +185,10 @@ class ManagerCliTests(unittest.TestCase):
 
     def test_live_formation_feedback_uses_proposed_subs_with_ten_players(self):
         def swap(obs):
-            return {"action": dict(stop=obs["stop"], subs=[[15, 9], [5, 11]])}
+            return {"action": dict(stop=obs["stop"], subs=[[15, 9], [1, 18]])}
 
         self.responses = [lambda obs: {"action": scripted(obs)}, swap]
-        result = self.evaluate("--control", "full", "--seed", "108")
+        result = self.evaluate("--control", "full", "--seed", "128")
         self.assertIn("red", self.requests[1]["observation"]["reasons"])
         self.assertTrue(result["complete"])
         self.assertEqual(result["invalid"], 1)
@@ -212,7 +212,7 @@ class ManagerCliTests(unittest.TestCase):
         self.assertGreater(len(self.requests), 1)
         self.assertEqual(self.requests[0]["observation"]["phase"], "prematch")
         for payload in self.requests[1:]:
-            self.assertEqual(payload["observation"]["fixture"], "01-CHE-FUL")
+            self.assertEqual(payload["observation"]["fixture"], "01-FUL-CHE")
         for side in ("candidate", "baseline"):
             folder = self.root / self.pair[side]
             self.assertEqual(len(list(lines(folder / "matches.jsonl"))), 1)
@@ -248,7 +248,7 @@ class ManagerCliTests(unittest.TestCase):
 
         week = season(self.folder)["weeks"][0]
         self.assertEqual(week["decisions"][0]["numbered_action"]["slots"]["RB"], "4")
-        self.assertEqual(week["games"][0]["starting"][0]["slots"]["RB"], "P225796")
+        self.assertEqual(week["games"][0]["starting"][1]["slots"]["RB"], "P225796")
 
     def test_fifth_request_on_last_attempt_and_full_time_report(self):
         self.responses = [{"action": {}}] * 9 + [

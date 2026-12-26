@@ -44,31 +44,32 @@ class ReportTests(unittest.TestCase):
         )
 
     def test_away_opener_counts_every_shot(self):
-        league = League(Scenario(roster="2026-27"))
+        league = League(Scenario(roster="2026-27", club="CHE", seed=5))
         obs = league.submit_matchweek(opening(league.observe(), strongest=True))
         while league.current:
             obs = league.submit_touchline_action(hold(obs))
         last = obs["last_match"]
         self.assertEqual(last["recent_minutes"], [76, 90])
         report = league.reports[1]
-        self.assertEqual(report["fixture"], "01-CHE-FUL")
+        self.assertEqual(report["fixture"], "01-FUL-CHE")
         self.assertFalse(report["home"])
         self.assertEqual(report["score"], [0, 2])
         self.assertEqual(report["totals"], last["totals"])
-        for key, team, total, recent in [("us", 1, 5, 2), ("them", 0, 21, 4)]:
+        game = next(
+            g for g in league.last_week["games"] if g["id"] == report["fixture"]
+        )
+        for key, team, total, recent in [("us", 1, 18, 3), ("them", 0, 9, 2)]:
             self.assertEqual(last["recent"][key]["shots"], recent)
             self.assertEqual(report["totals"][key]["shots"], total)
             shots = [
-                e
-                for e in league.last_week["games"][0]["events"]
-                if e["team"] == team and e["kind"] == "shot"
+                e for e in game["events"] if e["team"] == team and e["kind"] == "shot"
             ]
             self.assertEqual(len(shots), total)
             self.assertEqual(sum(e["minute"] >= 76 for e in shots), recent)
             self.assertEqual(
                 report["totals"][key]["xg"], round(sum(e["xg"] for e in shots), 3)
             )
-        self.assertEqual(sum(e["kind"] == "shot" for e in report["events"]), 26)
+        self.assertEqual(sum(e["kind"] == "shot" for e in report["events"]), 27)
 
     def test_player_workloads_and_tactics_from_match_events(self):
         league = League(Scenario(roster="2026-27"))
@@ -80,7 +81,9 @@ class ReportTests(unittest.TestCase):
                 obs = commit(league, obs, scripted(obs))
             report = league.reports[week]
             team = report["team"]
-            game = league.last_week["games"][0]
+            game = next(
+                g for g in league.last_week["games"] if g["id"] == report["fixture"]
+            )
             starting = game["starting"][team]
             self.assertEqual(
                 report["starting"], {k: starting[k] for k in ("xi", "plan", "slots")}
@@ -162,16 +165,17 @@ class ReportTests(unittest.TestCase):
                 return tool("done")
             if obs["phase"] == "prematch":
                 week = obs["week"]
-                if week in (1, 20):
+                if week in (1, 13, 20):
                     if not results:
                         return tool("report", week=week)
                     self.assertIn("error", results[0])
                     if len(results) == 1:
                         return tool("report", opponent=obs["opponent"])
-                    if week == 1:
+                    if week in (1, 13):
                         self.assertIn("error", results[1])
                     else:
-                        self.assertEqual(results[1]["report"], reflected[1])
+                        # Fulham host Spurs in week 20 after visiting them in week 13.
+                        self.assertEqual(results[1]["report"], reflected[13])
                     if len(results) == 2:
                         return tool("reflect")
                 if week == 30:
@@ -194,7 +198,8 @@ class ReportTests(unittest.TestCase):
         path = root / result["run"]
         self.assertTrue(replay(path).done)
         self.assertEqual(
-            (path / DOCUMENT).read_text(), "Week 1 reviewed.\nWeek 20 reviewed.\n"
+            (path / DOCUMENT).read_text(),
+            "Week 1 reviewed.\nWeek 13 reviewed.\nWeek 20 reviewed.\n",
         )
         self.assertTrue(all(pid.isdigit() for pid in reflected[20]["starting"]["xi"]))
         self.assertCountEqual(

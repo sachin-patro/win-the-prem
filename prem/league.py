@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass
 from random import Random
 
-from . import VERSION, config, match, positions, reports, rosters
+from . import VERSION, config, fixtures, match, positions, reports, rosters
 from .config import CLUBS, COACHES, FATIGUE, SHAPES, SQUAD, TACTICS
 from .football import check_selection, fields, opening, player, require, squad
 
@@ -28,6 +28,12 @@ class Scenario:
     noisy: bool = False
     roster: str = "simulated"
     coaches: dict | None = None
+    calendar: int | None = None
+
+    @property
+    def setup_seed(self):
+        # Calendar 1 used one seed for both the world and its matches.
+        return fixtures.SETUP_SEED if self.calendar == fixtures.CALENDAR else self.seed
 
     @property
     def clubs(self):
@@ -35,6 +41,13 @@ class Scenario:
 
     def __post_init__(self):
         require(self.roster in ("simulated", rosters.SEASON), "Unknown roster")
+        default = fixtures.CALENDAR if self.roster == rosters.SEASON else 1
+        if self.calendar is None:
+            object.__setattr__(self, "calendar", default)
+        require(
+            type(self.calendar) is int and self.calendar in (1, default),
+            "Unknown calendar for roster",
+        )
         if self.coaches is None:
             object.__setattr__(
                 self,
@@ -84,7 +97,13 @@ class Scenario:
     def manifest(self, *, engine=VERSION):
         require(engine in config.ENGINE_CONFIG, "Unknown match engine")
         settings = asdict(self)
+        del settings["calendar"]
         extra = {}
+        if self.calendar == fixtures.CALENDAR:
+            extra.update(
+                fixtures_sha256=fixtures.SHA256,
+                seed_policy=dict(version=2, scope="match", setup_seed=self.setup_seed),
+            )
         if self.roster == "simulated":
             # Preserve the v1 manifest and run IDs for published comparisons.
             del settings["roster"]
@@ -95,7 +114,7 @@ class Scenario:
             version=1,
             engine=engine,
             config=config.ENGINE_CONFIG[engine],
-            calendar=1,
+            calendar=self.calendar,
             policy=2,
             schema=2 if engine == "1.2" else 1,
             settings=settings,
@@ -149,14 +168,18 @@ class League:
         scenario = scenario or Scenario()
         self.sc = deepcopy(scenario)
         self.clubs = scenario.clubs
-        self.calendar = schedule(scenario.seed, self.clubs)
+        self.calendar = (
+            fixtures.schedule()
+            if scenario.calendar == fixtures.CALENDAR
+            else schedule(scenario.setup_seed, self.clubs)
+        )
         self.club = scenario.club
         self.squads = (
             rosters.squads(self.club, scenario.depth, positions=engine == "1.2")
             if scenario.roster == rosters.SEASON
             else {
                 c: squad(
-                    scenario.seed,
+                    scenario.setup_seed,
                     c,
                     scenario.depth if c == self.club else SQUAD["depth"],
                 )
@@ -192,17 +215,17 @@ class League:
         ):
             return {}
         offers = {}
-        rng = Random(f"{self.sc.seed}:market:{c}:{self.week}")
+        rng = Random(f"{self.sc.setup_seed}:market:{c}:{self.week}")
         roles = list("DMMFFD")
         rng.shuffle(roles)
         for k, fee in enumerate(SQUAD["fees"]):
             pid = f"{c}T{self.week}-{k}"
             grade = self.clubs[c][1] + k + SQUAD["improvement"] - 3 + rng.randint(-3, 3)
-            p = player(self.sc.seed, pid, roles[k], grade)
+            p = player(self.sc.setup_seed, pid, roles[k], grade)
             if self.sc.roster == rosters.SEASON:
                 rosters.generated_profile(p)
             error = (
-                Random(f"{self.sc.seed}:noise:{pid}").randint(
+                Random(f"{self.sc.setup_seed}:noise:{pid}").randint(
                     -SQUAD["noise"], SQUAD["noise"]
                 )
                 if c == self.club and self.sc.noisy
@@ -273,7 +296,7 @@ class League:
         h, a = self.pairing(self.club)
         rival = a if self.club == h else h
         style = self.sc.coaches[rival]
-        rng = Random(f"{self.sc.seed}:report:{self.week}")
+        rng = Random(f"{self.sc.setup_seed}:report:{self.week}")
         if self.sc.noisy and rng.random() < 0.45:
             style = rng.choice(list(COACHES))
         scout = dict(
@@ -409,7 +432,7 @@ class League:
 
         for role in min(map(missing, SHAPES.values()), key=len):
             pid = f"{c}Y{len(pool)}"
-            pool[pid] = player(self.sc.seed, pid, role, self.clubs[c][1] - 16)
+            pool[pid] = player(self.sc.setup_seed, pid, role, self.clubs[c][1] - 16)
             if self.sc.roster == rosters.SEASON:
                 rosters.generated_profile(pool[pid])
             if c == self.club:
@@ -451,7 +474,7 @@ class League:
                 ),
                 key=lambda i: -self.starts[i],
             )[:5]
-            pid = Random(f"{self.sc.seed}:injury").choice(regulars)
+            pid = Random(f"{self.sc.setup_seed}:injury").choice(regulars)
             pool[pid]["out"] = 4
             self.news.append(dict(injury=pid, weeks=4, training=True))
         for c in self.clubs:
