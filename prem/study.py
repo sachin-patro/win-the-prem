@@ -11,7 +11,7 @@ from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .football import hold, require
 from .match import observe, validate
 from .model import Model
-from .notebook import POLICY, Notebook, NotebookLimit, stamp
+from .notebook import POLICY, Notebook, stamp
 from .numbers import SquadNumbers
 from .runner import ProviderFailure, read, run, save
 from .scenarios import SIGNALS, branch, load
@@ -74,7 +74,8 @@ def paired(root, pairs):
     for candidate, baseline in pairs:
         a, b = [read(root / x / "manifest.json") for x in (candidate, baseline)]
         require(
-            all(a[k] == b[k] for k in a.keys() - {"run", "manager", "controller"})
+            a.keys() == b.keys()
+            and all(a[k] == b[k] for k in a.keys() - {"run", "manager", "controller"})
             and b["manager"] == "adaptive"
             and not b["controller"],
             "Unpaired comparison",
@@ -311,7 +312,7 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
                 SquadNumbers(),
                 errors=errors,
             )
-        except (ProviderFailure, AttemptsExhausted, NotebookLimit) as e:
+        except (ProviderFailure, AttemptsExhausted) as e:
             combined[name] = dict(
                 manager=manager,
                 controller=getattr(policy, "metadata", {}),
@@ -319,8 +320,6 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
                 failure=str(e),
                 failure_type="provider"
                 if isinstance(e, ProviderFailure)
-                else "notebook_limit"
-                if isinstance(e, NotebookLimit)
                 else "attempts_exhausted",
                 notebook=book.events,
                 usage=policy.usage,

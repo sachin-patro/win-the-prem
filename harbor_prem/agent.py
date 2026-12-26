@@ -44,6 +44,7 @@ class OfflineAgent(BaseAgent):
             view = json.loads(result.stdout)
             if view["done"]:
                 return
+            self.manager.notebook_status = view.get("notebook_status")
             self.manager.notebook_results = view.get("notebook_results", [])
             packet = {"turn": view["turn"]}
             try:

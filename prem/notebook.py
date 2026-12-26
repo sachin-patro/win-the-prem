@@ -1,34 +1,48 @@
 """A single, private Markdown document. The operation journal is authoritative."""
 
 import json
+from copy import deepcopy
 from dataclasses import dataclass
 
+from .decisions import InvalidReply
 from .football import Invalid, require
 
 MAX_NOTE = 400
-MAX_OPS = 4
+CONTEXT_CHARS = 24576
 MAX_CHUNK = 2048
 MAX_DOCUMENT = 32768
 DOCUMENT = "manager-notebook.md"
 JOURNAL = "notebook.jsonl"
-POLICY = dict(
+LEGACY_POLICY = dict(
     version="markdown-v1",
     max_note_chars=MAX_NOTE,
     max_document_chars=MAX_DOCUMENT,
     max_chunk_chars=MAX_CHUNK,
-    operations_per_decision=MAX_OPS,
-    calls_per_reflection=MAX_OPS,
+    operations_per_decision=4,
+    calls_per_reflection=4,
     context="requested results at current stop only",
+)
+
+
+# Pool the existing season allowance, reserving all ten football attempts
+# for every possible stop (kickoff, three scheduled and up to two extra).
+POLICY = dict(
+    version="markdown-v2",
+    max_note_chars=MAX_NOTE,
+    max_document_chars=MAX_DOCUMENT,
+    max_chunk_chars=MAX_CHUNK,
+    season_requests=1064,
+    prematch_season_requests=304,
+    snapshot_requests=4,
+    loop_guard=10,
+    context_chars=CONTEXT_CHARS,
+    context="latest requested results at current stop only",
 )
 
 
 @dataclass
 class Request:
     operation: object
-
-
-class NotebookLimit(RuntimeError):
-    """The manager continued requesting tools after the last permitted result."""
 
 
 def request(packet):
@@ -105,25 +119,56 @@ def stamp(decision, week, obs):
     )
 
 
-def full_time(week, opponent, last_match):
-    # No next-week state, private match objects or new squad number assignments.
-    return dict(
-        phase="full_time",
-        week=week,
-        minute=90,
-        opponent=opponent,
-        fixture=last_match["fixture"],
-        score=last_match["score"],
-    )
+def lookup(reports, where, operation):
+    through = where["week"] - int(where["phase"] != "full_time")
+    if operation.keys() == {"op", "week"} and type(operation["week"]) is int:
+        week = operation["week"]
+        if week <= through and week in reports:
+            return reports[week]
+    elif operation.keys() == {"op", "opponent"} and isinstance(
+        operation["opponent"], str
+    ):
+        for week in reversed(reports):
+            report = reports[week]
+            if week <= through and report["opponent"] == operation["opponent"]:
+                return report
+    else:
+        raise Invalid("Use report with one integer week or one opponent club code")
+    raise Invalid("No completed match for that week or opponent this season")
+
+
+def context(results):
+    """Retain a bounded suffix, always including the latest complete result."""
+    remaining = CONTEXT_CHARS
+    kept = []
+    for result in reversed(results):
+        remaining -= len(json.dumps(result, separators=(",", ":"))) + 1
+        if kept and remaining < 0:
+            break
+        kept.append(result)
+    return deepcopy(kept[::-1])
 
 
 class Notebook:
-    def __init__(self, folder=None):
+    def __init__(self, folder=None, scenario=None, *, legacy=False):
+        self.legacy = legacy
+        self.reports = {}
+        self.allowance = POLICY["season_requests"]
+        if scenario:
+            if scenario.control == "prematch":
+                self.allowance = POLICY["prematch_season_requests"]
+            self.allowance = self.allowance * scenario.weeks // 38
+        elif folder is None:
+            # A standalone snapshot has only its own existing call budget.
+            self.allowance = POLICY["snapshot_requests"]
         self.folder = folder
         self.text = ""
         self.version = 0
         self.events = []
         self.reflections = set()
+
+    def remember(self, report, numbers):
+        self.reports[report["week"]] = numbers.encode(report) if numbers else report
 
     def publish(self):
         path = self.folder / DOCUMENT
@@ -138,7 +183,17 @@ class Notebook:
                 self.folder is not None or operation != {"op": "reflect"},
                 "No full-time turn in standalone snapshots",
             )
-            updated, result = execute(self.text, operation, reflection)
+            if (
+                not self.legacy
+                and isinstance(operation, dict)
+                and operation.get("op") == "report"
+            ):
+                updated = self.text
+                result = dict(
+                    op="report", report=lookup(self.reports, where, operation)
+                )
+            else:
+                updated, result = execute(self.text, operation, reflection)
         except Invalid as exc:
             updated, result = self.text, dict(error=str(exc))
         if updated != self.text:
@@ -166,42 +221,72 @@ class Notebook:
             self.publish()
         return event
 
-    def results(self, where):
+    def current(self, where):
+        # A resume at kickoff can already have requests after the previous
+        # reflection. Its "done" still closes that reflection.
         return [
-            e["result"]
-            for e in self.events
-            if e["decision"] == where["decision"] and e["phase"] == where["phase"]
+            event
+            for event in self.events
+            if event["decision"] == where["decision"]
+            and event["phase"] == where["phase"]
         ]
 
+    def status(self, events):
+        if self.legacy:
+            return dict(remaining=4 - len(events))
+        remaining = self.allowance - len(self.events)
+        if not remaining:
+            return dict(remaining=0, reason="Notebook allowance used")
+        span = POLICY["loop_guard"]
+        if len(events) >= span:
+            recent = events[-span:]
+            requests = [event["request"] for event in recent]
+            if (
+                all("error" in event["result"] for event in recent)
+                or requests[:-2] == requests[2:]
+            ):
+                return dict(
+                    remaining=0,
+                    reason="Repeated notebook requests or errors at this stop",
+                )
+        return dict(remaining=remaining)
+
     def consult(self, controller, where, view, correction):
-        """Same transport and accounting on every call, outside football retries."""
-        results = self.results(where)
+        """Only a reply to an explicit action-only prompt can use a football retry."""
+        events = self.current(where)
         reflection = where["phase"] == "full_time"
         while True:
+            status = self.status(events)
             if reflection and (
-                len(results) == MAX_OPS or (results and results[-1].get("op") == "done")
+                not status["remaining"]
+                or (events and events[-1]["result"].get("op") == "done")
             ):
                 return
-            controller.notebook_results = results.copy()
+            if not status["remaining"]:
+                status["action_required"] = True
+            controller.notebook_status = status
+            controller.notebook_results = context([event["result"] for event in events])
             note = controller.note
             try:
-                answer = controller(view, correction)
+                answer = controller(deepcopy(view), deepcopy(correction))
             except Invalid:
                 if not reflection:
                     raise
                 answer = Request(None)
             finally:
                 controller.notebook_results = []
+                controller.notebook_status = None
                 if reflection:
                     controller.note = note
             if not isinstance(answer, Request):
                 if not reflection:
                     return answer
                 answer = Request(None)
-            if len(results) >= MAX_OPS:
-                raise NotebookLimit("Notebook limit reached. Submit a football action.")
-            event = self.record(where, answer.operation, controller.usage)
-            results.append(event["result"])
+            if not status["remaining"]:
+                raise InvalidReply(
+                    "Notebook unavailable. Submit the football action now.", None
+                )
+            events.append(self.record(where, answer.operation, controller.usage))
 
     def restore(self, events, rows, week, obs, *, verify):
         previous = (0, False)
@@ -232,10 +317,10 @@ class Notebook:
                 where.update(phase="full_time", minute=90)
             else:
                 require(row.get("source") != "adaptive", "Notebook at delegated stop")
-            current = self.results(where)
+            current = self.current(where)
             require(
-                len(current) < MAX_OPS
-                and not any(r.get("op") == "done" for r in current),
+                self.status(current)["remaining"] > 0
+                and not any(e["result"].get("op") == "done" for e in current),
                 "Excess notebook operation",
             )
             require(

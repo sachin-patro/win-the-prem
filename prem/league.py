@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass
 from random import Random
 
-from . import VERSION, config, match, positions, rosters
+from . import VERSION, config, match, positions, reports, rosters
 from .config import CLUBS, COACHES, FATIGUE, SHAPES, SQUAD, TACTICS
 from .football import check_selection, fields, opening, player, require, squad
 
@@ -174,6 +174,7 @@ class League:
         self.news = []
         self.last_week = None
         self.full_time = None
+        self.reports = {}
         self.minutes = {i: 0 for i in self.squads[self.club]}
         self.starts = {i: 0 for i in self.minutes}
         self.games = {}
@@ -228,9 +229,30 @@ class League:
             market=[o for _, o in self.market(c).values()],
         )
 
+    def remaining_fixtures(self):
+        fixtures = []
+        for week in range(self.week, self.sc.weeks + 1):
+            home, away = next(
+                pair for pair in self.calendar[week - 1] if self.club in pair
+            )
+            fixtures.append(
+                dict(
+                    week=week,
+                    opponent=away if home == self.club else home,
+                    home=home == self.club,
+                    short_rest_before=week in self.sc.short,
+                )
+            )
+        return fixtures
+
     def observe(self):
         if self.current:
-            return match.observe(self.current)
+            obs = match.observe(self.current)
+            obs["recent_minutes"] = [
+                self.current["sides"][obs["team"]]["last"] + 1,
+                obs["minute"],
+            ]
+            return obs
         table = standings(self.results, self.clubs)
         summary = dict(
             club=self.club,
@@ -272,6 +294,7 @@ class League:
                 home=h == self.club,
                 scout=scout,
                 short_rest=self.week + 1 in self.sc.short,
+                remaining_fixtures=self.remaining_fixtures(),
                 **summary,
             )
         )
@@ -408,6 +431,13 @@ class League:
                 events=m["events"],
                 stats=[match.stats(m["events"], t) for t in (0, 1)],
             )
+            if m is self.current:
+                report = reports.full_time(self.week, record, m)
+                self.reports[self.week] = report
+                self.full_time.update(
+                    totals=report["totals"],
+                    recent_minutes=[m["sides"][m["managed"]]["last"] + 1, 90],
+                )
             for t, s in enumerate(m["sides"]):
                 self.update(s, goals[t], goals[1 - t], record["starting"][t]["xi"])
         self.current = None

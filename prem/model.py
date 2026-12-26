@@ -61,6 +61,7 @@ class Model:
 
     def reset(self):
         self.notebook_results = []
+        self.notebook_status = None
         self.note = ""
         self.usage = dict(calls=0, tokens=0, cost=None)
 
@@ -93,6 +94,8 @@ class Model:
 
     def payload(self, obs, error):
         state = dict(observation=obs, note=self.note, correction=error)
+        if self.notebook_status:
+            state["notebook_status"] = self.notebook_status
         if self.notebook_results:
             state["notebook_results"] = self.notebook_results
         message = encode(state)

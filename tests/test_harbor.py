@@ -144,8 +144,27 @@ class HarborTests(unittest.TestCase):
                         self.assertEqual(
                             view["correction"]["previous_action"], {"week": turn}
                         )
+                    self.assertEqual(len(start["observation"]["remaining_fixtures"]), 2)
+                    final = None
                     while not view["done"]:
-                        action = scripted(view["observation"])
+                        obs = view["observation"]
+                        if obs["phase"] == "full_time":
+                            final = obs
+                            view = play(
+                                dict(turn=view["turn"], notebook=dict(op="done"))
+                            )
+                            continue
+                        if obs.get("week") == 2:
+                            view = play(
+                                dict(
+                                    turn=view["turn"],
+                                    notebook=dict(op="report", week=1),
+                                )
+                            )
+                            self.assertEqual(
+                                view["notebook_results"][0]["report"], final
+                            )
+                        action = scripted(obs)
                         if view["turn"] == 10:
                             action["slots"] = {"RB": "4"}
                             view = play(
@@ -157,9 +176,15 @@ class HarborTests(unittest.TestCase):
                             self.assertEqual(view["correction"]["attempt"], 10)
                             self.assertEqual(view["observation"], start["observation"])
                             self.assertEqual(view["notebook_results"][0]["version"], 1)
-                        elif view["turn"] == 12:
+                            for op in ["read", "read", "read", "reflect"]:
+                                view = play(
+                                    dict(turn=view["turn"], notebook=dict(op=op))
+                                )
+                            self.assertEqual(view["correction"]["attempt"], 10)
+                            self.assertEqual(len(view["notebook_results"]), 5)
+                        elif view["turn"] == 16:
                             self.assertNotIn("notebook_results", view)
-                            view = play(dict(turn=12, notebook=dict(op="read")))
+                            view = play(dict(turn=16, notebook=dict(op="read")))
                             self.assertEqual(
                                 view["notebook_results"][0]["text"], "First page"
                             )

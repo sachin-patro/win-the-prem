@@ -250,6 +250,32 @@ class ManagerCliTests(unittest.TestCase):
         self.assertEqual(week["decisions"][0]["numbered_action"]["slots"]["RB"], "4")
         self.assertEqual(week["games"][0]["starting"][0]["slots"]["RB"], "P225796")
 
+    def test_fifth_request_on_last_attempt_and_full_time_report(self):
+        self.responses = [{"action": {}}] * 9 + [
+            {"notebook": {"op": "append", "text": "First game"}},
+            {"notebook": {"op": "search", "find": "game"}},
+            {"notebook": {"op": "replace", "find": "First", "text": "Opening"}},
+            {"notebook": {"op": "read"}},
+            {"notebook": {"op": "reflect"}},
+            "legal",
+            {"notebook": {"op": "done"}},
+            {"notebook": {"op": "report", "week": 1}},
+            "legal",
+        ]
+        result = self.evaluate("--control", "prematch")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["invalid"], 9)
+        self.assertEqual(len(self.requests), 18)
+        action = self.requests[14]
+        self.assertEqual(action["correction"]["attempt"], 10)
+        self.assertEqual(action["notebook_results"][3]["text"], "Opening game")
+        self.assertEqual(action["notebook_results"][4]["op"], "reflect")
+        self.assertEqual(
+            self.requests[15]["observation"],
+            self.requests[-1]["notebook_results"][0]["report"],
+        )
+        self.cli("replay", str(self.folder))
+
     def test_notebook_before_a_legal_hold(self):
         self.responses = [
             {"notebook": {"op": "append", "text": "## Plan\nHold at half time."}},

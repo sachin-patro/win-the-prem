@@ -79,6 +79,8 @@ class OpenRouterTests(unittest.TestCase):
             state = json.loads(body["messages"][-1]["content"])
             sent.append(state)
             data = respond(body)
+            if len(sent) == 2:
+                raise TimeoutError()
             if "notebook_results" not in state:
                 op = (
                     dict(op="append", text="Check fitness.")
@@ -103,14 +105,37 @@ class OpenRouterTests(unittest.TestCase):
         )
         with patch("prem.openrouter.post", side_effect=reply):
             with self.assertRaises(SystemExit):
-                self.cli(*args, "--max-cost-usd", "0.00325")
-            self.assertEqual(len(sent), 1)
+                self.cli(*args, "--max-cost-usd", "1")
+            self.assertEqual(len(sent), 2)
             self.cli(*args, "--max-cost-usd", "1", "--resume")
-        self.assertEqual(len(sent), 4)
-        self.assertNotIn("notebook_results", sent[2])
-        self.assertEqual(sent[3]["notebook_results"][0]["text"], "Check fitness.")
+        self.assertEqual(sent[1], sent[2])
+        self.assertEqual(len(sent), 5)
+        self.assertNotIn("notebook_results", sent[3])
+        self.assertEqual(sent[4]["notebook_results"][0]["text"], "Check fitness.")
         self.assertEqual(self.usage()["totals"]["cost"], 0.0004)
-        self.assertEqual(self.usage()["totals"]["calls"], 4)
+        self.assertEqual(self.usage()["totals"]["calls"], 5)
+
+    def test_last_affordable_call_requests_a_football_action(self):
+        with patch("prem.openrouter.post", side_effect=respond) as post:
+            self.cli(
+                "season",
+                "--manager",
+                "openrouter",
+                "--model",
+                MODEL,
+                "--preset",
+                "single",
+                "--control",
+                "prematch",
+                "--input-price-limit",
+                "0",
+                "--max-cost-usd",
+                "0.00325",
+            )
+        self.assertEqual(post.call_count, 1)
+        payload = json.loads(post.call_args.args[0]["messages"][-1]["content"])
+        self.assertTrue(payload["notebook_status"]["action_required"])
+        self.assertTrue(read(next(self.root.glob("*/result.json")))["complete"])
 
     def test_transport_and_correction(self):
         def reply(request, timeout):
