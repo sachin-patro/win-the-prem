@@ -11,7 +11,7 @@ from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .decisions import scripted as scripted
 from .football import hold, opening, require
 from .league import SHORT, League, Scenario, standings
-from .notebook import JOURNAL, POLICY, Notebook, NotebookLimit, full_time, stamp
+from .notebook import JOURNAL, LEGACY_POLICY, POLICY, Notebook, stamp
 from .numbers import PLAYER_IDS, SquadNumbers
 
 
@@ -39,7 +39,9 @@ def strongest(obs, error):
     return opening(obs, strongest=True) if obs["phase"] == "prematch" else hold(obs)
 
 
-def manifest(sc, manager, metadata, *, attempts=MAX_ATTEMPTS, engine=VERSION):
+def manifest(
+    sc, manager, metadata, *, attempts=MAX_ATTEMPTS, engine=VERSION, legacy=False
+):
     info = dict(
         **sc.manifest(engine=engine),
         manager=manager,
@@ -47,6 +49,8 @@ def manifest(sc, manager, metadata, *, attempts=MAX_ATTEMPTS, engine=VERSION):
         attempts=attempts,
         observations_per_turn=1,
     )
+    if not legacy:
+        info["observation_protocol"] = 2
     digest = sha256(json.dumps(info, sort_keys=True).encode()).hexdigest()[:12]
     return dict(run=f"{sc.club}-{sc.preset}-{sc.seed}-{manager}-{digest}", **info)
 
@@ -72,6 +76,7 @@ def replay(folder, verify=True, *, notebook=None):
     folder = Path(folder)
     info = read(folder / "manifest.json")
     sc = Scenario(**info["settings"])
+    legacy = "observation_protocol" not in info
     require(
         info["attempts"] in (2, MAX_ATTEMPTS)
         and manifest(
@@ -80,12 +85,20 @@ def replay(folder, verify=True, *, notebook=None):
             info["controller"],
             attempts=info["attempts"],
             engine=info["engine"],
+            legacy=legacy,
         )
         == info,
         "Incompatible manifest",
     )
     memory = info["controller"].get("memory")
-    require(memory is None or memory == POLICY, "Incompatible memory policy")
+    require(
+        memory is None or memory == (LEGACY_POLICY if legacy else POLICY),
+        "Incompatible memory policy",
+    )
+    book = notebook or (Notebook(folder, sc, legacy=legacy) if memory else None)
+    numbers = (
+        SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
+    )
     league = League(sc, engine=info["engine"])
     obs = league.observe()
     weeks = iter(lines(folder / "matches.jsonl"))
@@ -95,12 +108,22 @@ def replay(folder, verify=True, *, notebook=None):
         rebuilt.write_text("")
     rows = list(lines(folder / "decisions.jsonl"))
     for row in rows:
+        if legacy:
+            obs.pop("remaining_fixtures", None)
+            obs.pop("recent_minutes", None)
+            if obs.get("last_match"):
+                obs["last_match"].pop("totals")
+                obs["last_match"].pop("recent_minutes")
         require(obs == row["observation"], "Divergent observation")
+        if book and numbers and obs["phase"] == "prematch":
+            numbers.observe(obs)
         week = league.week
         if memory:
             require(row["week"] == week, "Divergent notebook week")
         obs = commit(league, obs, row["action"])
         if week != league.week:
+            if book:
+                book.remember(league.reports[week], numbers)
             if verify:
                 require(next(weeks, None) == league.last_week, "Divergent week log")
             else:
@@ -109,7 +132,6 @@ def replay(folder, verify=True, *, notebook=None):
     if memory:
         if not verify:
             recover_tail(folder / JOURNAL)
-        book = notebook or Notebook(folder)
         book.restore(lines(folder / JOURNAL), rows, league.week, obs, verify=verify)
     if verify:
         require(next(weeks, None) is None, "Unexpected matchweek")
@@ -188,7 +210,7 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     book = None
     if "memory" in info["controller"]:
         require(info["controller"]["memory"] == POLICY, "Incompatible memory policy")
-        book = Notebook(folder)
+        book = Notebook(folder, sc)
     pending = folder / "pending.json"
     rejected = []
     if resume:
@@ -196,8 +218,6 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
         league = replay(folder, verify=False, notebook=book)
         rows = list(lines(folder / "decisions.jsonl"))
         last = read(folder / "result.json") if (folder / "result.json").exists() else {}
-        if last.get("failure_type") == "notebook_limit":
-            return last
         # If a process died between committing the choice and removing the
         # checkpoint, the completed journal entry takes precedence.
         state = read(pending) if pending.exists() else {}
@@ -260,9 +280,7 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                 if book and not league.current and league.week - 1 in book.reflections:
                     previous = rows[-1]
                     where = stamp(len(rows), previous["week"], previous["observation"])
-                    final = full_time(
-                        previous["week"], where["opponent"], obs["last_match"]
-                    )
+                    final = book.reports[previous["week"]]
                     where.update(phase="full_time", minute=90)
                     book.consult(controller, where, final, None)
                 if league.done:
@@ -304,11 +322,10 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                     pending.unlink(missing_ok=True)
                 rejected = []
                 if week != league.week:
+                    if book:
+                        book.remember(league.reports[week], numbers)
                     print(encode(league.last_week), file=games, flush=True)
                 obs = new
-        except NotebookLimit as exc:
-            failure_type = "notebook_limit"
-            failure = str(exc)
         except AttemptsExhausted as exc:
             failure_type = "attempts_exhausted"
             failure = str(exc)

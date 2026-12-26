@@ -38,7 +38,7 @@ def verify(settings, source, output):
 
     controller = Manager(settings["label"], exchange)
     result = run(sc, "model", controller, output)
-    exhausted = result["failure_type"] in ("attempts_exhausted", "notebook_limit")
+    exhausted = result["failure_type"] == "attempts_exhausted"
     if (not result["complete"] and not exhausted) or packet() is not end:
         raise BadJournal("Incomplete or extra actions")
     candidate = result["run"]

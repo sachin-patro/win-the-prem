@@ -186,7 +186,14 @@ selects by rating, holds and skips recruitment. Both scripts see only public
 observations. In touchline studies each snapshot gets one response reused
 across seeds, compared to holding, with adaptive decisions thereafter.
 
-### Manager’s notebook
+### Season planning and match reports
+
+Before selecting a team, see the remaining fixtures, venues and short
+turnarounds. The last match summary separates 90-minute totals from the
+latest interval. Ask for a completed match by week or for the latest meeting
+with an opponent, for example `{"notebook":{"op":"report","opponent":"CHE"}}`.
+Full reports include both sides’ totals, every shot, incidents, tactical
+changes and your players’ minutes and stats.
 
 Each model manager gets a private `manager-notebook.md` for the season.
 The manager chooses when to read, search, append, edit or rewrite it.
@@ -263,8 +270,10 @@ The adapter sends the public state, task prompt, next-turn note, latest
 rejection and any explicitly requested notebook results at this stop.
 Each response contains a football action with an optional note or a notebook
 request. Each attempt and notebook request uses one call. Allow up to ten
-football attempts and four notebook requests per decision, plus up to four
-calls for each requested full-time reflection. The adapter allows 800 output
+football attempts per decision. A full season shares 1,064 optional requests
+across decisions and reflections (304 with prematch control). When
+`notebook_status.action_required` is true, submit a football action.
+The adapter allows 800 output
 tokens per call with a 60s timeout. A season has 152 scheduled decisions and up
 to 76 extras. Provider failures stop the run and are recorded separately.
 Usage depends on the server returning total_tokens and optionally cost.

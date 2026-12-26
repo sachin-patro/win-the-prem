@@ -66,12 +66,14 @@ the reference files from that task. Local model runs use the same materials.
 The structured adapters request one JSON reply per call. The shell
 agent sees the commands for interacting with the workspace instead.
 
-Task v4 uses the shared [manager’s notebook](../manager-notebook.md).
+Task v5 uses the shared [manager’s notebook](../manager-notebook.md).
 Send a standalone request such as `{"turn":2,"notebook":{"op":"read","limit":300}}`
 and inspect `notebook_results` on the next turn before acting. The sidecar
-owns the Markdown document and operation history. The verifier independently
-reconstructs both from the original submissions. Rebuild exported tasks when
-updating the host agent.
+owns the Markdown document, completed match reports and operation history.
+For a previous meeting use `{"turn":2,"notebook":{"op":"report","opponent":"CHE"}}`
+with the actual turn number and opponent. Check `notebook_status` each turn.
+The verifier reconstructs reports and edits from the original submissions.
+Rebuild exported tasks for this protocol before using the updated host agent.
 
 ## Use a ChatGPT subscription
 

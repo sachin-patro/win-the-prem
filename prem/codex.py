@@ -33,7 +33,7 @@ def invoke(args, cwd, prompt=None):
         raise ProviderFailure(f"Codex CLI unavailable ({type(exc).__name__})") from exc
 
 
-def schema(obs):
+def schema(obs, *, action_required=False):
     """Bind the action to this turn. Codex strict output uses null for omitted keys."""
 
     def obj(properties):
@@ -72,20 +72,24 @@ def schema(obs):
             slots=optional(slots),
         )
         action = dict(anyOf=[hold, obj(changes)])
+    if action_required and obs["phase"] != "full_time":
+        return obj(dict(action=action, note=string))
     notebook = obj(
         dict(
             op=dict(
                 type="string",
                 enum=[
+                    "report",
                     "read",
                     "search",
                     "append",
                     "write",
                     "replace",
-                    "reflect",
-                    "done",
+                    "done" if obs["phase"] == "full_time" else "reflect",
                 ],
             ),
+            week=optional(dict(type="integer")),
+            opponent=optional(string),
             find=optional(string),
             text=optional(string),
             offset=optional(dict(type="integer")),
@@ -108,7 +112,7 @@ class Codex(Model):
         self.model = model
         self.metadata["max_tokens"] = None
         self.metadata.update(
-            endpoint="codex exec", auth="chatgpt", reasoning="low", protocol=2
+            endpoint="codex exec", auth="chatgpt", reasoning="low", protocol=3
         )
 
     def complete(self, body):
@@ -142,8 +146,11 @@ class Codex(Model):
                 'model_reasoning_effort="low"',
             ]
             output = Path(cwd) / "action.json"
-            obs = json.loads(body["messages"][-1]["content"])["observation"]
-            output.write_text(json.dumps(schema(obs)))
+            state = json.loads(body["messages"][-1]["content"])
+            required = state.get("notebook_status", {}).get("action_required", False)
+            output.write_text(
+                json.dumps(schema(state["observation"], action_required=required))
+            )
             args.extend(["--output-schema", str(output)])
             if self.model:
                 args.extend(["--model", self.model])

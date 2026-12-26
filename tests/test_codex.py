@@ -13,6 +13,8 @@ from prem.runner import ProviderFailure, run, scripted
 
 class CodexTests(unittest.TestCase):
     def test_subscription_session(self):
+        finals = []
+
         def cli(args, **opts):
             self.assertFalse(
                 {"OPENAI_API_KEY", "CODEX_API_KEY", "PREM_API_KEY"} & opts["env"].keys()
@@ -34,36 +36,48 @@ class CodexTests(unittest.TestCase):
             self.assertEqual(
                 json.loads(Path(opts["cwd"], "action.json").read_text()), schema(obs)
             )
-            choice = scripted(obs)
-            if obs["phase"] == "prematch":
-                choice["slots"] = {"GK": choice["xi"][0], "RB": None}
-            if "stop" in choice:
-                choice.setdefault("formation", None)
-            packet = dict(action=choice, note="Review the next game.", notebook=None)
-            if obs["phase"] == "prematch":
-                if "notebook_results" not in payload:
-                    operation = (
-                        dict(op="append", text="Review pressing.")
-                        if obs["week"] == 1
-                        else dict(op="read")
-                    )
-                    packet = dict(
-                        action=None,
-                        note="",
-                        notebook={
-                            "text": None,
-                            "find": None,
-                            "offset": None,
-                            "limit": None,
-                            **operation,
-                        },
-                    )
-                elif obs["week"] == 2:
-                    self.assertEqual(
-                        payload["notebook_results"][0]["text"], "Review pressing."
-                    )
+            results = payload.get("notebook_results", [])
+            if obs["phase"] == "full_time":
+                finals.append(obs)
+                packet = dict(notebook=dict(op="done"))
             else:
-                self.assertNotIn("notebook_results", payload)
+                choice = scripted(obs)
+                if obs["phase"] == "prematch":
+                    choice["slots"] = {"GK": choice["xi"][0], "RB": None}
+                if "stop" in choice:
+                    choice.setdefault("formation", None)
+                packet = dict(
+                    action=choice, note="Review the next game.", notebook=None
+                )
+                if obs["phase"] == "prematch":
+                    requests = (
+                        [dict(op="append", text="Review pressing."), dict(op="reflect")]
+                        if obs["week"] == 1
+                        else [
+                            dict(op="read"),
+                            dict(op="report", opponent=finals[0]["opponent"]),
+                        ]
+                    )
+                    if len(results) < len(requests):
+                        operation = requests[len(results)]
+                        packet = dict(
+                            action=None,
+                            note="",
+                            notebook={
+                                "week": None,
+                                "opponent": None,
+                                "text": None,
+                                "find": None,
+                                "offset": None,
+                                "limit": None,
+                                **operation,
+                            },
+                        )
+                    elif obs["week"] == 2:
+                        self.assertEqual(results[0]["text"], "Review pressing.")
+                        self.assertEqual(results[1]["report"], finals[0])
+                else:
+                    self.assertNotIn("notebook_results", payload)
             message = json.dumps(packet)
             events = [
                 dict(
@@ -88,7 +102,7 @@ class CodexTests(unittest.TestCase):
             )
             self.assertTrue(result["complete"])
             self.assertEqual(result["invalid"], 0)
-            self.assertEqual(result["calls"], result["decisions"] + 2)
+            self.assertEqual(result["calls"], result["decisions"] + 5)
             self.assertEqual(result["tokens"], 80 * result["calls"])
 
     def test_no_api_fallback(self):
@@ -105,6 +119,10 @@ class CodexTests(unittest.TestCase):
 
         league = League(Scenario(budget=12))
         obs = league.observe()
+        self.assertNotIn("notebook", schema(obs, action_required=True)["properties"])
+        tools = schema(obs)["properties"]["notebook"]["anyOf"][0]["properties"]
+        self.assertTrue({"week", "opponent"} <= tools.keys())
+        self.assertIn("report", tools["op"]["enum"])
         props = schema(obs)["properties"]["action"]["anyOf"][0]["properties"]
         self.assertIn("slots", props)
         self.assertEqual(props["sign"]["anyOf"][0]["enum"], [obs["market"][0]["id"]])

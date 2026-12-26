@@ -163,7 +163,21 @@ class NotebookTests(unittest.TestCase):
             if obs["phase"] == "full_time":
                 self.assertEqual(
                     set(obs),
-                    {"week", "fixture", "minute", "phase", "opponent", "score"},
+                    {
+                        "week",
+                        "fixture",
+                        "minute",
+                        "phase",
+                        "opponent",
+                        "score",
+                        "totals",
+                        "home",
+                        "team",
+                        "club",
+                        "starting",
+                        "players",
+                        "events",
+                    },
                 )
                 if not state.get("notebook_results"):
                     finals.append(obs)
@@ -249,14 +263,112 @@ class NotebookTests(unittest.TestCase):
             execute(text, dict(op="search", find="missing"), False)[1]["offset"], -1
         )
 
+    def test_large_requested_results_drop_out_of_context_but_stay_in_journal(self):
+        text = "⚽" * MAX_CHUNK
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            if state["observation"]["phase"] != "prematch":
+                self.assertNotIn("notebook_results", state)
+                return fake_client(body)
+            results = state.get("notebook_results", [])
+            if not results:
+                return tool("write", text=text)
+            if results[-1]["op"] == "write":
+                return tool("read")
+            if results[-1]["offset"] == 0:
+                return tool("read", offset=1)
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["text"], text[1:])
+            return fake_client(body)
+
+        result = run(Scenario(preset="single"), "fake", Model(client=client), self.root)
+        self.assertTrue(result["complete"])
+        folder = self.root / result["run"]
+        self.assertEqual(list(lines(folder / JOURNAL))[1]["result"]["text"], text)
+        self.assertTrue(replay(folder).done)
+
+    def test_shared_allowance_keeps_a_football_turn_and_survives_resume(self):
+        sc = Scenario(preset="smoke", control="prematch")
+        seen = []
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            status = state["notebook_status"]
+            if status["remaining"]:
+                return tool("append", text=str(status["remaining"]))
+            self.assertTrue(status["action_required"])
+            seen.append(state)
+            if len(seen) == 1:
+                raise KeyboardInterrupt
+            return fake_client(body)
+
+        partial = run(sc, "fake", Model(client=client), self.root)
+        self.assertEqual(partial["failure_type"], "interrupted")
+        result = run(sc, "fake", Model(client=client), self.root, resume=True)
+        self.assertTrue(result["complete"])
+        self.assertEqual(seen[0], seen[1])
+        self.assertEqual(len(seen[1]["notebook_results"]), 16)
+        self.assertNotIn("notebook_results", seen[2])
+        self.assertEqual((result["invalid"], result["attempts"]), (0, 2))
+        self.assertTrue(replay(self.root / result["run"]).done)
+
+    def test_resuming_at_kickoff_does_not_reopen_previous_reflection(self):
+        sc = Scenario(preset="smoke", control="prematch")
+        finals = []
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            if obs["phase"] == "full_time":
+                finals.append(obs)
+                return tool("done")
+            if obs["week"] == 1:
+                return (
+                    fake_client(body)
+                    if state.get("notebook_results")
+                    else tool("reflect")
+                )
+            if not state.get("notebook_results"):
+                return tool("report", week=1)
+            self.assertEqual(state["notebook_results"][0]["report"], finals[0])
+            raise KeyboardInterrupt
+
+        first = run(sc, "fake", Model(client=client), self.root)
+        self.assertEqual(first["failure_type"], "interrupted")
+        result = run(sc, "fake", Model(), self.root, resume=True)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["calls"], first["calls"] + 1)
+        self.assertTrue(replay(self.root / result["run"]).done)
+
+    def test_reflection_loop_closes_and_play_continues(self):
+        sc = Scenario(preset="smoke")
+
+        def client(body):
+            state = json.loads(body["messages"][-1]["content"])
+            obs = state["observation"]
+            if obs["phase"] == "full_time":
+                return tool("read")
+            if obs.get("week") == 1 and not state.get("notebook_results"):
+                return tool("reflect")
+            if obs.get("week") == 2:
+                self.assertGreater(state["notebook_status"]["remaining"], 0)
+                self.assertNotIn("notebook_results", state)
+            return fake_client(body)
+
+        result = run(sc, "fake", Model(client=client), self.root)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["calls"], result["attempts"] + 11)
+        self.assertTrue(replay(self.root / result["run"]).done)
+
     def test_exhaustion_and_protocol_guard(self):
         sc = Scenario(preset="single")
         result = run(
             sc, "fake", Model(client=lambda body: tool("read", path="seed")), self.root
         )
-        self.assertEqual(result["failure_type"], "notebook_limit")
+        self.assertEqual(result["failure_type"], "attempts_exhausted")
         self.assertEqual(
-            (result["invalid"], result["attempts"], result["calls"]), (0, 0, 5)
+            (result["invalid"], result["attempts"], result["calls"]), (10, 10, 20)
         )
         self.assertTrue(
             all(

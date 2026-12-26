@@ -12,8 +12,10 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .decisions import InvalidReply
 from .football import Invalid, require
 from .model import Model
+from .notebook import Request as NotebookRequest
 from .runner import ProviderFailure, encode, save
 
 BASE = "https://openrouter.ai/api/v1"
@@ -138,17 +140,26 @@ class Budget:
             db.execute("BEGIN IMMEDIATE")
             yield db
 
-    def reserve(self, run, body, obs, correction):
+    def estimate(self, body):
         # A conservative estimate across tokenizers, allowing for chat wrappers.
         prompt = len(encode(body["messages"]).encode()) + 1024
-        estimate = units(
+        return units(
             (self.input_rate * prompt + self.output_rate * body["max_tokens"])
             / 1_000_000
         )
+
+    def reserve(self, run, body, obs, correction, *, last_turn=None):
+        estimate = self.estimate(body)
         with self.transaction() as db:
             spent = db.execute(
                 "SELECT coalesce(sum(coalesce(cost,reserved)),0) FROM calls"
             ).fetchone()[0]
+            # Never invite a tool call when only one more decision prompt fits.
+            # Do this under the same lock as the actual reservation.
+            action_only = last_turn is not None and spent + 2 * estimate > self.limit
+            if action_only:
+                body["messages"] = last_turn(self.limit - spent)
+                estimate = self.estimate(body)
             if spent + estimate > self.limit:
                 raise ProviderFailure(
                     f"OpenRouter budget stop. ${spent / UNIT:.9f} spent or reserved, "
@@ -167,7 +178,7 @@ class Budget:
                     estimate,
                 ),
             )
-            return cursor.lastrowid, estimate
+            return cursor.lastrowid, estimate, action_only
 
     def settle(self, number, elapsed, status, cost, tokens):
         with self.transaction() as db:
@@ -257,7 +268,7 @@ class OpenRouter(Model):
         self.budget = budget
         self.metadata.update(
             provider="openrouter",
-            protocol=1,
+            protocol=2,
             max_price={
                 "prompt": float(budget.input_rate),
                 "completion": float(budget.output_rate),
@@ -289,8 +300,26 @@ class OpenRouter(Model):
         )
         if "week" in obs:
             self.week = obs["week"]
-        number, estimate = self.budget.reserve(
-            self.run_id, body, dict(obs, week=self.week), error is not None
+
+        def last_turn(available):
+            state = json.loads(body["messages"][-1]["content"])
+            state["notebook_status"] = dict(
+                remaining=0, action_required=True, reason="Low budget"
+            )
+            messages = [body["messages"][0], dict(role="user", content=encode(state))]
+            if self.budget.estimate(dict(body, messages=messages)) > available:
+                state.pop("notebook_results", None)
+                messages[-1]["content"] = encode(state)
+            return messages
+
+        number, estimate, action_only = self.budget.reserve(
+            self.run_id,
+            body,
+            dict(obs, week=self.week),
+            error is not None,
+            last_turn=last_turn
+            if self.notebook_status and obs["phase"] != "full_time"
+            else None,
         )
         start = time.monotonic()
         cost = None
@@ -352,4 +381,7 @@ class OpenRouter(Model):
             elapsed = round(1000 * (time.monotonic() - start))
             self.budget.settle(number, elapsed, status, cost, tokens)
             self.usage = self.budget.usage(self.run_id)
-        return self.parse(raw)
+        answer = self.parse(raw)
+        if action_only and isinstance(answer, NotebookRequest):
+            raise InvalidReply("Low budget. Submit the football action now.", raw)
+        return answer

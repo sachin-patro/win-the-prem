@@ -35,7 +35,7 @@ def create_server(settings, root, address):
             )
             if result["complete"]:
                 views.put({"done": True})
-            elif result["failure_type"] in ("attempts_exhausted", "notebook_limit"):
+            elif result["failure_type"] == "attempts_exhausted":
                 views.put(dict(done=True, completed=False, failure=result["failure"]))
             else:
                 views.put(None)
