@@ -1,6 +1,8 @@
-<p align="center"><img align="top" src="docs/images/front.svg" width="100%" alt="Win the Prem. Can an AI manage a Premier League club? A simulated final table with Chelsea fourth on 80 points."><br><a href="#run-it"><img align="top" src="docs/images/key-run.svg" width="25%" alt="Run it"></a><a href="#models"><img align="top" src="docs/images/key-models.svg" width="25%" alt="Models"></a><a href="#scoring"><img align="top" src="docs/images/key-scoring.svg" width="25%" alt="Scoring"></a><a href="#docs"><img align="top" src="docs/images/key-docs.svg" width="25%" alt="Docs"></a></p>
+# Win the Prem
 
-**Win the Prem is a benchmark.** An AI model manages one Premier League club for
+**Can an AI manage a Premier League club?**
+
+In this benchmark, an AI model manages one Premier League club for
 a full 38-match season. It picks the team, sets the tactics, signs players and
 makes changes during matches.
 
@@ -29,9 +31,11 @@ python3 -m prem season --manager human --club FUL --roster 2026-27 --root runs/m
 
 ## How a match works
 
-<img src="docs/images/match.svg" width="100%" alt="A simulated match, Brighton 3 Chelsea 4. The manager makes a call before kickoff, at half time, at 60 and 75 minutes, and after a late goal in the 81st minute.">
+The model picks its team and tactics before kickoff. At half time, 60 and 75 minutes
+it can make substitutions, change tactics or hold. Red cards, injuries and late goals
+can add up to two more decisions.
 
-Red cards, injuries and late goals can add up to two more decisions. Tired legs,
+Tired legs,
 injuries and transfer spending carry into the next match. The model can keep notes
 in a notebook, which it sees again at every decision.
 
@@ -73,4 +77,3 @@ Similar projects: [FM-Bench](https://arxiv.org/abs/2608.18423) and
 [FromPitch2Board](https://arxiv.org/abs/2609.34710).
 
 Unofficial. Not affiliated with the Premier League, its clubs or EA Sports.
-The pixel lettering is [VT323](https://fonts.google.com/specimen/VT323).
