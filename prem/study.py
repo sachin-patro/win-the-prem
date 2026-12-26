@@ -14,6 +14,7 @@ from .match import observe, validate
 from .model import Model
 from .notebook import POLICY, Notebook, stamp
 from .numbers import SquadNumbers
+from .reference import REFERENCE
 from .runner import ProviderFailure, manifest, read, run, save
 from .scenarios import SIGNALS, branch, load
 
@@ -36,6 +37,10 @@ def check_protocol(root, scenario=None):
             require(
                 info["attempts"] == MAX_ATTEMPTS and info["engine"] == VERSION,
                 "Earlier decision rules. Use a fresh results directory.",
+            )
+            require(
+                info.get("reference") == REFERENCE,
+                "Different reference manager. Use a fresh results directory.",
             )
             check_memory(info)
             if expected:
@@ -116,7 +121,9 @@ def summarize(root, manifests, *, planned=False):
         )
         frozen = conditions
         require(
-            a["attempts"] == MAX_ATTEMPTS and a["engine"] == VERSION,
+            a["attempts"] == MAX_ATTEMPTS
+            and a["engine"] == VERSION
+            and a.get("reference") == REFERENCE,
             "Use the saved report for legacy results",
         )
         pair = trial_result(root, a, b, planned)

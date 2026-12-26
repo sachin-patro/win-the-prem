@@ -1,5 +1,9 @@
 # Development results
 
+These results use the original adaptive script. The current reference manager
+([reference.py](../prem/reference.py)) is stronger, so do not compare its
+scores with the figures below.
+
 ## Standard three-club panel
 
 The adaptive script earned **2.27 more points per season** on average
