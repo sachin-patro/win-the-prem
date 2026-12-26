@@ -357,18 +357,22 @@ python3 -m prem view runs/touchline
 python3 -m prem view runs/panel --pair 3 --output runs/third.html
 ```
 
-Open the printed path in a browser. The file works offline. The overview
-shows one manager’s season. Click the chart or a result to open a match.
-Scores in the list put your club first. The scoreboard puts the home team
-first. Use **Compare managers** to see both runs side by side.
+Open the printed path in a browser. The file works offline.
 
-- **Highlights** follows the match clock. Expand match stats or all events for more detail.
-- **Decisions** shows the manager’s choice and what followed. Open technical details to inspect the exact input and submitted action.
-- **Lineups** shows who was on the pitch at the selected minute.
-- **Table** and **Club** show standings, signings and injury news through the selected week.
+The season page opens with the score and shows, match by match, how the gap
+to the baseline coach grew or shrank. Yellow is always the manager being
+tested. Blue is always the baseline. Pick a column to open that match and
+see both managers side by side.
 
-Open **Simulation details** for manager descriptions, run settings and model
-usage. For a single season, pass its run folder directly. `--pair` is one-based.
+- **Story** lists each decision with the goals, injuries and red cards around it.
+- **Decisions in detail** adds what the manager knew, its notes, and the exact input and submitted action.
+- **Lineups** shows who was on the pitch at each stop.
+- **All events** has the match stats and every recorded event.
+
+Pages are numbered like an old TV text service, so typing 308 opens match 8.
+The table is 340, signings and injuries are 341, and 100 explains the run,
+its settings and model usage. For a single season, pass its run folder
+directly. `--pair` is one-based.
 Regenerate an older replay with `python3 -m prem view` to update its layout without replaying the season.
 
 ## Play through your ChatGPT subscription

@@ -23,14 +23,25 @@ def check(page, root):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(4000)
 
-    def open_replay(folder):
-        page.goto(render(root / folder).as_uri())
-        page.wait_for_selector("article")
+    def open_replay(folder, number=None):
+        uri = render(root / folder).as_uri()
+        page.goto("about:blank")
+        page.goto(uri + (f"#{number}" if number else ""))
+        page.wait_for_selector("h1")
 
-    def click(name):
-        page.get_by_role("button", name=name, exact=True).first.click()
+    def healthy():
         assert not errors, errors
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+        healthy()
+
+    def visit(number):
+        page.evaluate("document.activeElement.blur()")
+        page.keyboard.type(str(number))
+        page.wait_for_function("n => $('number').textContent === 'P' + n", arg=number)
+        healthy()
 
     evaluate(
         root / "positions",
@@ -56,65 +67,73 @@ def check(page, root):
     for width in (390, 1200):
         page.set_viewport_size({"width": width, "height": 860})
         open_replay("paired")
-        assert page.locator(".fixture").count() == 5
-        assert page.locator(".plot polyline").count() == 1
-        click("Points")
-        page.locator("#compare").check()
-        assert page.locator(".plot polyline").count() == 2
-        click("Table")
+        gap = pair["pair"]["delta"]
+        shown = page.locator(".big").text_content().replace("−", "-")
+        assert int(shown) == gap
+        assert page.locator(".match").count() == 38
+        healthy()
+        visit(340)
         for i, run in enumerate(pair["runs"]):
-            cells = page.locator("article").nth(i).locator("td:last-child")
+            cells = page.locator("section").nth(i).locator("td:last-child")
             assert list(map(int, cells.all_text_contents())) == [
                 row["pts"] for row in run["result"]["table"]
             ]
-        click("Overview")
-        page.locator(".point").last.click()
-        click("Decisions")
-        click("75′")
+        page.select_option("#week", "0")
         for i, run in enumerate(pair["runs"]):
-            raw = page.locator("article").nth(i).locator("pre").nth(1)
-            assert json.loads(raw.text_content())["action"] == next(
-                d["action"]
-                for d in run["weeks"][-1]["decisions"]
-                if d["observation"].get("minute") == 75
-            )
+            cells = page.locator("section").nth(i).locator("td:last-child")
+            assert list(map(int, cells.all_text_contents())) == [
+                row["pts"] for row in run["weeks"][0]["table"]
+            ]
+        for number in (341, 100, 339):
+            visit(number)
+        page.locator(".fixtures a").last.click()
+        page.wait_for_selector(".story")
+        assert page.locator("#number").text_content() == "P338"
+        for i, run in enumerate(pair["runs"]):
+            score = "-".join(map(str, run["weeks"][-1]["games"][0]["score"]))
+            assert page.locator(".versus strong").nth(i).text_content() == score
+        click("Decisions in detail")
+        for i, run in enumerate(pair["runs"]):
+            answers = page.locator("section").nth(i).locator("pre:last-child")
+            recorded_actions = [d["action"] for d in run["weeks"][-1]["decisions"]]
+            assert [
+                json.loads(text)["action"]
+                for text in answers.all_text_contents()
+                if "action" in json.loads(text)
+            ] == recorded_actions
         click("Lineups")
-        page.select_option("#game", "1")
-        assert not page.locator("[data-panel=Decisions]").count()
-        click("← Back to overview")
-        click("Club")
+        click("Kickoff")
+        click("All events")
+        page.keyboard.press("ArrowLeft")
+        page.wait_for_function("$('number').textContent === 'P337'")
+        page.go_back()
+        page.wait_for_function("$('number').textContent === 'P338'")
+        page.locator("#keys a").first.click()
+        page.wait_for_selector(".strip")
 
-        open_replay(recorded["run"])
-        page.locator(".point").first.click()
-        click("Decisions")
+        open_replay(recorded["run"], 301)
+        click("Decisions in detail")
         notebook = page.locator(".notebook")
-        notebook.locator("summary").click()
-        assert (
-            json.loads(notebook.locator("pre").first.text_content())["text"] == unsafe
-        )
-        assert not notebook.locator("img").count()
-        click("45′")
-        notebook.locator("summary").click()
-        assert json.loads(notebook.locator("pre").last.text_content())["text"] == unsafe
-        assert not notebook.locator("img").count()
+        notebook.first.locator("summary").first.click()
+        request = notebook.first.locator("pre").first.text_content()
+        assert json.loads(request)["text"] == unsafe
+        assert not page.locator("main img").count()
 
         open_replay("positions")
-        page.locator(".point").first.click()
+        assert not page.locator(".big").count()
+        assert "no score" in page.locator(".notice").text_content()
+        visit(301)
         click("Lineups")
         click("Kickoff")
         positions = page.locator(".pitch").first.locator("b").all_text_contents()
         assert len(positions) == 11 and {"RB", "LB", "GK"}.issubset(positions), (
             positions
         )
-        click("Full time")
         open_replay("touchline")
-        page.locator("#compare").check()
-        for i in range(3):
-            page.select_option("#case", str(i))
-            click("Decisions")
-            click("Lineups")
-            click("Highlights")
-            click("Full time")
+        for number in (201, 202, 203):
+            visit(number)
+            for name in ("Decisions in detail", "Lineups", "All events", "Story"):
+                click(name)
 
 
 if __name__ == "__main__":

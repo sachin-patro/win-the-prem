@@ -13,6 +13,13 @@ from .rosters import CURRENT
 from .runner import encode, lines, read
 from .scenarios import SIGNALS, friendly, load
 
+# Embedded in the page so that a replay works offline.
+FONTS = {
+    "__PIXEL__": "vt323-latin-400-normal.woff2",
+    "__PLEX__": "ibm-plex-mono-latin-400-normal.woff2",
+    "__PLEX_BOLD__": "ibm-plex-mono-latin-600-normal.woff2",
+}
+
 
 def season(folder):
     info = read(folder / "manifest.json")
@@ -137,11 +144,14 @@ def render(root, index=1, output=None):
     )
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     web = Path(__file__).with_name("web")
+    style = (web / "replay.css").read_text()
+    for marker, font in FONTS.items():
+        encoded = base64.b64encode((web / "fonts" / font).read_bytes()).decode()
+        style = style.replace(marker, encoded)
     template = (
         (web / "replay.html")
         .read_text()
-        .replace("__STYLE__", (web / "replay.css").read_text())
-        .replace("__STADIUM__", (web / "stadium.svg").read_text())
+        .replace("__STYLE__", style)
         .replace("__SCRIPT__", (web / "replay.js").read_text())
     )
     path = Path(output) if output else root / "replay.html"
