@@ -212,7 +212,9 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(self.send.call_count, 1)
         self.assertNotIn(KEY, self.output.getvalue())
         rows = read(self.root / "comparison.json")
-        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]["status"], "not_started")
+        self.assertIn("Not started", (self.root / rows[1]["report"]).read_text())
         self.assertEqual(rows[0]["status"], "incomplete")
         self.assertEqual(rows[0]["record"]["p"], 0)
         reserved = self.usage()["totals"]["reserved"]
@@ -234,6 +236,105 @@ class OpenRouterTests(unittest.TestCase):
             all(r["delta"] is None and r["status"] == "complete" for r in rows)
         )
         self.assertTrue(all((self.root / r["report"]).exists() for r in rows))
+
+    def test_interrupted_trials_keep_all_models_and_resume_once(self):
+        args = (
+            "evaluate",
+            "--manager",
+            "openrouter",
+            "--roster",
+            "2026-27",
+            "--control",
+            "prematch",
+            "--max-cost-usd",
+            "20",
+            "--model",
+            MODEL,
+            "--model",
+            "other/model",
+        )
+        trials = (*args, "--trials", "dev")
+        comparison = self.root / "comparison.json"
+
+        def reply(body):
+            if post.call_count == 1:
+                plan = read(comparison)
+                self.assertEqual(
+                    [(p["model"], p["seed"]) for p in plan],
+                    [(m, s) for m in (MODEL, "other/model") for s in (1, 2, 3)],
+                )
+                for row in plan:
+                    path = self.root / row["report"]
+                    self.assertTrue(path.exists())
+                    self.assertEqual(read(path.with_suffix(".json"))["planned"], 3)
+            if post.call_count == 40:
+                raise TimeoutError()
+            if post.call_count == 41:
+                self.assertEqual(read(comparison), stopped)
+            if post.call_count == 78:  # Two eligible seeds before the third starts.
+                partial = read(comparison)[0]["summary"]
+                self.assertEqual(partial["n"], 2)
+                self.assertIsNone(partial["mean"])
+                self.assertIsNone(partial["ci95"])
+            if post.call_count == 116:  # Second model begins.
+                full = read(comparison)[0]["summary"]
+                self.assertEqual(full["n"], 3)
+                self.assertEqual(full["mean"], 0)
+                self.assertIsNone(full["model_rank"])
+            return respond(body)
+
+        with patch("prem.openrouter.post", side_effect=reply) as post:
+            with self.assertRaises(SystemExit) as failed:
+                self.cli(*trials)
+            self.assertEqual(failed.exception.code, 1)
+            self.assertEqual(post.call_count, 40)
+            stopped = read(comparison)
+            self.assertEqual(
+                [r["status"] for r in stopped],
+                ["complete", "incomplete"] + ["not_started"] * 4,
+            )
+            first, second, third = stopped[:3]
+            self.assertEqual(first["delta"], 0)
+            self.assertEqual(second["record"]["p"], 1)
+            self.assertIn("TimeoutError", second["failure"])
+            self.assertEqual(second["usage"]["calls"], 2)
+            self.assertGreater(second["diagnostics"]["reserved"], 0)
+            self.assertEqual(second["diagnostics"]["attempts"], 1)
+            self.assertIsNone(third["record"])
+            self.assertIsNone(third["delta"])
+            self.assertIn("TimeoutError", comparison.with_suffix(".md").read_text())
+            report_path = (self.root / first["report"]).with_suffix(".json")
+            result = read(report_path)
+            self.assertEqual(result["completion"], 1 / 3)
+            self.assertEqual(result["n"], 1)
+            self.assertFalse(result["eligible"])
+            self.assertIsNone(result["mean"])
+            self.assertIsNone(result["ci95"])
+            self.assertEqual(stopped[3]["summary"]["completion"], 0)
+
+            for changed in (
+                args,
+                (*trials, "--model", "extra/model"),
+                (*trials, "--club", "CHE"),
+            ):
+                with self.assertRaises(SystemExit) as invalid:
+                    self.cli(*changed, "--resume")
+                self.assertEqual(invalid.exception.code, 2)
+                self.assertEqual(read(comparison), stopped)
+                self.assertEqual(read(report_path), result)
+            self.assertEqual(post.call_count, 40)
+            self.cli(*trials, "--resume")
+            self.cli(*trials, "--resume")
+            self.assertEqual(post.call_count, 6 * 38 + 1)
+        self.assertEqual(self.usage()["totals"]["calls"], 6 * 38 + 1)
+        rows = read(comparison)
+        self.assertEqual(len(rows), 6)
+        for row in rows:
+            self.assertTrue(row["eligible"])
+            self.assertEqual(row["summary"]["mean"], 0)
+            self.assertEqual(row["summary"]["ci95"], [0, 0])
+            self.assertEqual(row["summary"]["model_rank"], 1)
+            self.assertEqual(row["diagnostics"]["attempts"], 38)
 
     def test_shared_limit_across_models_and_restarts(self):
         with patch("prem.openrouter.post", side_effect=respond) as post:

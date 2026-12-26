@@ -115,6 +115,10 @@ def data(root, index=1):
         report = read(root / "report.json")
         require(1 <= index <= len(report["pairs"]), "Pair index outside report")
         pair = report["pairs"][index - 1]
+        require(pair.get("status") != "not_started", "This pair has not started")
+        require(
+            pair.get("status") != "incomplete", "Replay viewer needs a completed pair"
+        )
         return dict(
             pair=pair,
             mean=report["mean"],

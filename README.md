@@ -170,14 +170,31 @@ python3 -m prem calibrate --root runs/dev
 python3 -m prem evaluate --panel dev --root runs/panel
 ```
 
-`evaluate` writes report.md, report.json and separate run folders. Each
-contains the versioned manifest, decisions.jsonl, matches.jsonl and result.json.
-Use a fresh root per comparison. Add `--resume` to continue a paused evaluation.
-The score is candidate points minus adaptive points, averaged across completed
-38-week pairs. The 95% percentile bootstrap resamples seed clusters, keeping
-clubs together. Single-seed reports omit the interval. Use `--panel dev` for
-ARS/FUL/IPS on 1–10, or `--panel held` on 1001–1010 only after freezing a
-comparison. For a single pair use `--seed` and `--club`. `calibrate` runs 70
+Before the first call, `evaluate` lists every planned pair in `report.md` and
+`report.json`. Each started run has a separate folder with its manifest,
+decisions.jsonl, matches.jsonl and result.json. The report counts completion
+against the entire plan. If the second of three seasons stops early, the
+first season keeps its points difference, the second shows the failure and
+usage, and the third stays **not started**. Completion is **1/3** and the
+command exits with a nonzero status.
+
+The score is the mean of candidate points minus adaptive points. A model
+receives a mean and interval only when every planned pair qualifies. The
+95% percentile bootstrap resamples seed clusters, keeping clubs together.
+Single-seed reports omit the interval. In JSON, `planned` counts scheduled
+pairs, `completed` counts finished pairs and `n` counts eligible pairs.
+An individual pair can be `eligible` while the overall report is still
+ineligible and `mean` and `ci95` are null.
+
+Use a fresh root per comparison. Resume with the same command plus
+`--resume`. Changing the model list, order, seeds or run settings requires
+a fresh root. A failed optional reflection after match 38 leaves the
+football result intact and stops further trials. The report shows the
+failure. Resuming the evaluation skips finished seasons, including that
+reflection, and continues with the remaining pairs.
+
+Use `--panel dev` for ARS/FUL/IPS on 1–10, or `--panel held` on 1001–1010
+only after freezing a comparison. For a single pair use `--seed` and `--club`. `calibrate` runs 70
 development seasons including the no-recruitment control. Allow about 400 MB.
 
 ### What counts as a decision?
@@ -261,7 +278,11 @@ python3 -m prem evaluate --manager openrouter \
 ```
 
 Open `runs/chelsea-smoke/comparison.md` for points, position, model usage
-and links to each paired report. Pass a model's report directory to
+and links to each paired report. Both `comparison.md` and `comparison.json`
+include every scheduled model and seed, even if the budget runs out before
+a model starts. Each JSON row includes its model's `summary`. League rank
+refers to the club's position. Model ranks appear only when all models
+qualify, with equal means sharing a rank. Pass a model's report directory to
 `python3 -m prem view` to generate its replay. With a single `--model` the
 report is directly under `--root`. The same manager works with `season`
 and `touchline` for one model at a time, and with [Harbor](harbor_prem/README.md#use-openrouter).

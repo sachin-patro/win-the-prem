@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 from random import Random
 from statistics import mean
@@ -13,7 +14,7 @@ from .match import observe, validate
 from .model import Model
 from .notebook import POLICY, Notebook, stamp
 from .numbers import SquadNumbers
-from .runner import ProviderFailure, read, run, save
+from .runner import ProviderFailure, manifest, read, run, save
 from .scenarios import SIGNALS, branch, load
 
 
@@ -25,7 +26,13 @@ def check_protocol(root, scenario=None):
         saved = read(root / "report.json")
         expected = scenario.manifest() if scenario else None
         for pair in saved["pairs"]:
-            info = read(root / pair["candidate"] / "manifest.json")
+            path = root / pair["candidate"] / "manifest.json"
+            if (
+                pair.get("status") in ("not_started", "incomplete")
+                and not path.exists()
+            ):
+                continue
+            info = read(path)
             require(
                 info["attempts"] == MAX_ATTEMPTS and info["engine"] == VERSION,
                 "Earlier decision rules. Use a fresh results directory.",
@@ -76,12 +83,21 @@ def interval(groups):
 
 def paired(root, pairs):
     root = Path(root)
+    manifests = []
+    for pair in pairs:
+        infos = [read(root / folder / "manifest.json") for folder in pair]
+        require([i["run"] for i in infos] == list(pair), "Manifest in wrong directory")
+        manifests.append(infos)
+    return summarize(root, manifests)
+
+
+def summarize(root, manifests, *, planned=False):
+    """Score only matched seasons. Missing artifacts are allowed during evaluation."""
     groups = defaultdict(list)
     results = []
     seen = set()
     frozen = None
-    for candidate, baseline in pairs:
-        a, b = [read(root / x / "manifest.json") for x in (candidate, baseline)]
+    for a, b in manifests:
         require(
             a.keys() == b.keys()
             and all(a[k] == b[k] for k in a.keys() - {"run", "manager", "controller"})
@@ -99,86 +115,145 @@ def paired(root, pairs):
             frozen is None or frozen == conditions, "Comparison varies frozen settings"
         )
         frozen = conditions
-        c, d = [read(root / x / "result.json") for x in (candidate, baseline)]
-        require(
-            all(
-                result["run"] == info["run"] == folder
-                for result, info, folder in ((c, a, candidate), (d, b, baseline))
-            ),
-            "Result does not match manifest",
-        )
-        delta = None
         require(
             a["attempts"] == MAX_ATTEMPTS and a["engine"] == VERSION,
             "Use the saved report for legacy results",
         )
-        exclusion = None
-        if not c["complete"]:
-            exclusion = c["failure"] or "Incomplete episode"
-        elif not c["assigned_decisions"]:
-            exclusion = "No decisions were assigned to the candidate."
-        if (
-            exclusion is None
-            and c["complete"]
-            and d["complete"]
-            and a["weeks"] == c["record"]["p"] == d["record"]["p"] == 38
-        ):
-            delta = c["record"]["pts"] - d["record"]["pts"]
-            groups[sc["seed"]].append(delta)
-        results.append(
-            dict(
-                club=sc["club"],
-                seed=sc["seed"],
-                candidate=candidate,
-                baseline=baseline,
-                delta=delta,
-                diagnostics={
-                    key: c[key]
-                    for key in (
-                        "assigned_decisions",
-                        "accepted_decisions",
-                        "first_attempt_valid",
-                        "first_attempt_validity",
-                        "attempts",
-                        "invalid",
-                        "calls",
-                        "tokens",
-                        "cost",
-                        "failure_type",
-                    )
-                },
-                exclusion=exclusion,
-            )
-        )
+        pair = trial_result(root, a, b, planned)
+        if pair["eligible"]:
+            groups[sc["seed"]].append(pair["delta"])
+        results.append(pair)
+
+    require(results, "Need at least one pair")
     values = [v for group in groups.values() for v in group]
+    completed = sum(p["status"] == "complete" for p in results)
+    total = len(results)
+    eligible = len(values) == total
+    required = frozen["weeks"] == 38 and frozen["settings"]["control"] != "scripted"
     return dict(
         manager=frozen["manager"],
+        model=frozen["controller"].get("model"),
         preset=frozen["settings"]["preset"],
         pairs=results,
+        planned=total,
+        completed=completed,
+        completion=completed / total,
         n=len(values),
-        mean=round(mean(values), 3) if values else None,
-        ci95=interval(groups),
+        eligible=eligible,
+        score_required=required,
+        success=eligible if required else completed == total,
+        mean=round(mean(values), 3) if eligible else None,
+        ci95=interval(groups) if eligible else None,
+    )
+
+
+def trial_result(root, candidate, baseline, planned):
+    sc = candidate["settings"]
+    saved = []
+    status = "not_started"
+    for info in (candidate, baseline):
+        folder = root / info["run"]
+        if planned and folder.exists():
+            require(read(folder / "manifest.json") == info, "Incompatible run")
+            status = "incomplete"
+        path = folder / "result.json"
+        result = read(path) if not planned or path.exists() else None
+        if result is not None:
+            status = "incomplete"
+            require(result["run"] == info["run"], "Result does not match manifest")
+        saved.append(result)
+    c, d = saved
+    # A requested reflection can fail after the football result is final.
+    failure = (c and c["failure"]) or (d and d["failure"])
+    if c and d and c["complete"] and d["complete"]:
+        status = "complete"
+    delta = exclusion = None
+    if status == "not_started":
+        exclusion = "Not started"
+    elif status == "incomplete":
+        exclusion = failure or "Incomplete pair"
+    elif not c["assigned_decisions"]:
+        exclusion = "No decisions were assigned to the candidate."
+    elif candidate["weeks"] == c["record"]["p"] == d["record"]["p"] == 38:
+        delta = c["record"]["pts"] - d["record"]["pts"]
+    elif candidate["weeks"] == 38:
+        exclusion = "Both managers must play 38 matches."
+    return dict(
+        club=sc["club"],
+        seed=sc["seed"],
+        candidate=candidate["run"],
+        baseline=baseline["run"],
+        status=status,
+        failure=failure,
+        eligible=delta is not None,
+        delta=delta,
+        exclusion=exclusion,
+        record=c["record"] if c else None,
+        diagnostics={
+            key: c[key]
+            for key in (
+                "assigned_decisions",
+                "accepted_decisions",
+                "first_attempt_valid",
+                "first_attempt_validity",
+                "attempts",
+                "invalid",
+                "calls",
+                "tokens",
+                "cost",
+                "reserved",
+                "unconfirmed_calls",
+                "latency_ms",
+                "failure_type",
+            )
+            if key in c
+        }
+        if c
+        else None,
     )
 
 
 def report(root, pairs):
     root = Path(root)
-    result = paired(root, pairs)
-    completed = 0
+    return write_report(root, paired(root, pairs))
+
+
+def failure_text(pair):
+    return (pair["failure"] or "—").replace("|", r"\|").replace("\n", " ")
+
+
+def write_report(root, result):
     details = []
+    schedule = []
+    if result["planned"] > 1 or not result["completed"]:
+        schedule = [
+            "|Club|Seed|Status|Played|Δ pts|Failure|",
+            "|---|---:|---|---:|---:|---|",
+        ]
     for pair in result["pairs"]:
+        status = pair["status"].replace("_", " ").capitalize()
+        if schedule:
+            played = pair["record"]["p"] if pair["record"] else "—"
+            score = f"{pair['delta']:+}" if pair["eligible"] else "—"
+            schedule.append(
+                f"|{pair['club']}|{pair['seed']}|{status}|{played}|{score}|{failure_text(pair)}|"
+            )
+        if pair["status"] == "not_started":
+            continue
+        delta = f"Δ {pair['delta']:+}" if pair["eligible"] else "unscored"
         details.extend(
-            [
-                f"## {pair['club']} · seed {pair['seed']} · Δ {pair['delta'] if pair['delta'] is not None else 'unscored'}",
-                "",
-            ]
+            [f"## {pair['club']} · seed {pair['seed']} · {status} · {delta}", ""]
         )
         if pair["exclusion"]:
             details.extend(["**Unscored.** " + pair["exclusion"], ""])
+        elif pair["failure"]:
+            details.extend(["**Failure after full time.** " + pair["failure"], ""])
         for label in ("candidate", "baseline"):
             folder = pair[label]
-            r = read(root / folder / "result.json")
-            completed += int(label == "candidate" and r["complete"])
+            path = root / folder / "result.json"
+            if not path.exists():
+                continue
+            r = read(path)
             stats = r["record"]
             name = folder.split("-")[-2]
             usage = f"{r['calls']} model calls · {r['tokens']} tokens"
@@ -229,22 +304,25 @@ def report(root, pairs):
                     + "|"
                 )
             details.append("")
-    result["completion"] = completed / len(result["pairs"])
     save(root / "report.json", result)
-    title = f"# {result['manager'].title()} vs adaptive · {result['preset']}"
-    headline = f"{result['n']} scored {'pair' if result['n'] == 1 else 'pairs'} · {completed}/{len(pairs)} candidate runs completed"
-    metric = (
-        f"Mean points above adaptive **{result['mean']:+g}**"
-        if result["n"]
-        else "No scored full seasons"
-    )
-    uncertainty = (
-        f"95% paired bootstrap interval {result['ci95']}"
-        if result["ci95"]
-        else "Interval unavailable with fewer than two eligible seeds"
-    )
+    manager = result["model"] or result["manager"].title()
+    title = f"# {manager} vs adaptive · {result['preset']}"
+    total = result["planned"]
+    headline = f"{result['completed']}/{total} pairs completed · {result['n']}/{total} eligible for scoring"
+    if result["eligible"]:
+        metric = f"Mean points above adaptive **{result['mean']:+g}**"
+        uncertainty = (
+            f"95% paired bootstrap interval {result['ci95']}"
+            if result["ci95"]
+            else "Interval unavailable with fewer than two eligible seeds"
+        )
+        metric += "\n\n" + uncertainty
+    elif not result["score_required"]:
+        metric = "Unscored evaluation. Scoring requires 38 matches and assigned candidate decisions."
+    else:
+        metric = "Aggregate withheld until every planned pair qualifies."
     (root / "report.md").write_text(
-        "\n".join([title, "", headline, "", metric, "", uncertainty, "", *details])
+        "\n".join([title, "", headline, "", metric, "", *schedule, "", *details])
     )
     return result
 
@@ -267,40 +345,135 @@ def controller(manager, model, budget=None, run_id=None):
 
 
 def evaluate(root, scenarios, manager, model=None, resume=False, *, budget=None):
-    pairs = []
-    for sc in scenarios:
-        if not pairs:
-            check_protocol(root, sc)
-        ids = []
-        for kind in ("adaptive", manager):
-            policy = controller(kind, model, budget)
-            if resume:
-                from .runner import manifest
+    return batch(root, scenarios, manager, [model], budget, resume)[model]
 
-                info = manifest(
-                    sc,
-                    kind,
-                    getattr(policy, "metadata", {}) if sc.control != "scripted" else {},
-                )
-                if (Path(root) / info["run"] / "manifest.json").exists():
-                    r = run(sc, kind, policy, root, True)
-                    ids.append(r["run"])
-                    continue
-            r = run(sc, kind, policy, root)
-            ids.append(r["run"])
-        pairs.append(ids[::-1])
-        result = report(root, pairs)
-        print(
-            sc.club,
-            sc.seed,
-            "points above adaptive",
-            result["pairs"][-1]["delta"],
-            flush=True,
+
+def compare(root, scenarios, models, budget, resume):
+    reports = batch(root, scenarios, "openrouter", models, budget, resume)
+    return all(r["success"] for r in reports.values())
+
+
+def check_schedule(path, rows, resume):
+    """Ordered run IDs bind both sides to their scenario, policy and model."""
+    if not path.exists():
+        return
+    require(resume, "Evaluation already exists. Use --resume or a fresh directory.")
+    saved = read(path)
+    previous = saved["pairs"] if isinstance(saved, dict) else saved
+
+    def identity(pair):
+        return pair.get("model"), pair["candidate"], pair["baseline"]
+
+    require(
+        list(map(identity, previous)) == list(map(identity, rows)),
+        "Different evaluation plan. Use the original models and scenarios or a fresh directory.",
+    )
+    for old, new in zip(previous, rows, strict=True):
+        require(
+            (not old.get("diagnostics") or new["diagnostics"])
+            and (old.get("status") != "complete" or new["status"] == "complete"),
+            "Missing saved result. Restore the original run directory.",
         )
-        if r["failure"]:
-            print(r["failure"])
+
+
+def run_pair(folder, sc, pair, manager, model, budget, resume):
+    for label, kind in (("baseline", "adaptive"), ("candidate", manager)):
+        path = folder / pair[label]
+        saved = path / "result.json"
+        if saved.exists() and read(saved)["complete"]:
+            continue
+        policy = controller(kind, model, budget)
+        r = run(sc, kind, policy, folder, resume and path.exists())
+        require(r["run"] == pair[label], "Run differs from evaluation plan")
+        if r["failure"] or not r["complete"]:
             break
-    return result
+
+
+def batch(root, scenarios, manager, models, budget, resume):
+    root = Path(root)
+    scenarios = list(scenarios)
+    require(
+        scenarios and models and len(set(models)) == len(models),
+        "Invalid evaluation plan",
+    )
+    multiple = len(models) > 1
+    other = "report.json" if multiple else "comparison.json"
+    require(
+        not (root / other).exists(), "Different evaluation plan. Use a fresh directory."
+    )
+    folders = {}
+    plans = {}
+    reports = {}
+    # Preflight every model before writing anything or calling a manager. Rebuild
+    # from run artifacts so a resume never publishes a shorter prefix.
+    for model in models:
+        folder = (
+            root / ("model-" + sha256(model.encode()).hexdigest()[:12])
+            if multiple
+            else root
+        )
+        folders[model] = folder
+        check_protocol(folder, scenarios[0])
+        policy = controller(manager, model, budget)
+        metadata = getattr(policy, "metadata", {})
+        plans[model] = [
+            (
+                manifest(sc, manager, metadata if sc.control != "scripted" else {}),
+                manifest(sc, "adaptive", {}),
+            )
+            for sc in scenarios
+        ]
+        result = summarize(folder, plans[model], planned=True)
+        check_schedule(folder / "report.json", result["pairs"], resume)
+        if not resume:
+            require(
+                all(p["status"] == "not_started" for p in result["pairs"]),
+                "Run already exists. Use --resume or a fresh directory.",
+            )
+        reports[model] = result
+    if multiple:
+        check_schedule(
+            root / "comparison.json",
+            [
+                dict(model=model, **p)
+                for model, r in reports.items()
+                for p in r["pairs"]
+            ],
+            resume,
+        )
+    for model, result in reports.items():
+        folders[model].mkdir(parents=True, exist_ok=True)
+        write_report(folders[model], result)
+    if multiple:
+        write_comparison(root, folders, reports, budget)
+
+    for model, folder in folders.items():
+        if multiple:
+            print(model, flush=True)
+        for index, sc in enumerate(scenarios):
+            pair = reports[model]["pairs"][index]
+            # Leave completed seasons (including failed optional reflections)
+            # untouched. Only unfinished football needs more calls on resume.
+            if pair["status"] == "complete":
+                continue
+            try:
+                run_pair(folder, sc, pair, manager, model, budget, resume)
+            finally:
+                result = summarize(folder, plans[model], planned=True)
+                reports[model] = write_report(folder, result)
+                if multiple:
+                    write_comparison(root, folders, reports, budget)
+            pair = result["pairs"][index]
+            outcome = (
+                f"{pair['delta']:+} points above adaptive"
+                if pair["eligible"]
+                else pair["status"]
+            )
+            print(sc.club, sc.seed, outcome, flush=True)
+            if pair["failure"] or pair["status"] != "complete":
+                print(pair["failure"] or "Incomplete pair")
+                return reports
+    return reports
 
 
 def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None):
@@ -383,54 +556,54 @@ def touch_study(root, manager="adaptive", model=None, count=100, *, budget=None)
     return combined
 
 
-def compare(root, scenarios, models, budget, resume):
-    """Keep the standard paired reports independent, with a shared spending limit."""
-    from hashlib import sha256
-
-    root = Path(root)
+def write_comparison(root, folders, reports, budget):
     rows = []
     lines = [
         "# OpenRouter comparison",
         "",
         "Each model manages the same club and seeds in separate simulations.",
-        "Δ pts measures points above the adaptive manager for eligible full seasons.",
+        "Only models with every pair eligible receive a mean points difference against adaptive.",
         "",
-        "|Model|Club|Seed|Status|Pts|Rank|Δ pts|Attempts|First try|Calls|Tokens|USD|Reserved USD|Time (s)|",
-        "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "|Model|Completed|Eligible|Mean Δ pts|95% interval|Model rank|",
+        "|---|---:|---:|---:|---|---:|",
     ]
-    for model in models:
-        folder = root / ("model-" + sha256(model.encode()).hexdigest()[:12])
-        print(model, flush=True)
-        report_data = evaluate(
-            folder, scenarios, "openrouter", model, resume, budget=budget
+    details = [
+        "",
+        "## Individual seasons",
+        "",
+        "|Model|Club|Seed|Status|Pts|League rank|Δ pts|Attempts|First try|Calls|Tokens|USD|Reserved USD|Time (s)|Failure|",
+        "|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    # Never rank a model against a subset chosen by which trials finished.
+    rankable = all(r["eligible"] for r in reports.values())
+    for model, result in reports.items():
+        rank = None
+        if rankable:
+            rank = 1 + sum(r["mean"] > result["mean"] for r in reports.values())
+        link = f"{folders[model].name}/report.md"
+        name = f"[{model}]({link})"
+        total = result["planned"]
+        score = f"{result['mean']:+g}" if result["eligible"] else "—"
+        lines.append(
+            f"|{name}|{result['completed']}/{total}|{result['n']}/{total}|{score}|{result['ci95'] or '—'}|{rank or '—'}|"
         )
-        for pair in report_data["pairs"]:
-            result = read(folder / pair["candidate"] / "result.json")
-            record = result["record"]
-            status = (
-                "incomplete"
-                if not result["complete"]
-                else ("unscored" if pair["exclusion"] else "complete")
-            )
-            delta = pair["delta"]
-            link = f"{folder.name}/report.md"
+        summary = {k: v for k, v in result.items() if k != "pairs"}
+        summary["model_rank"] = rank
+        for pair in result["pairs"]:
+            usage = budget.usage(pair["candidate"])
             rows.append(
-                dict(
-                    model=model,
-                    report=link,
-                    status=status,
-                    **pair,
-                    record=record,
-                    usage=budget.usage(pair["candidate"]),
-                )
+                dict(model=model, report=link, **pair, usage=usage, summary=summary)
             )
-            lines.append(
-                f"|[{model}]({link})|{pair['club']}|{pair['seed']}|{status}|{record['pts']}|{record['rank']}|"
-                f"{delta if delta is not None else '—'}|{result['attempts']}|{first_pass(result)}|{result['calls']}|{result['tokens']}|"
-                f"{result['cost']:.9f}|{result['reserved']:.9f}|{result['latency_ms'] / 1000:.2f}|"
+            record = pair["record"]
+            stats = pair["diagnostics"]
+            status = pair["status"].replace("_", " ")
+            delta = f"{pair['delta']:+}" if pair["eligible"] else "—"
+            football = f"{record['pts']}|{record['rank']}" if record else "—|—"
+            attempts = f"{stats['attempts']}|{first_pass(stats)}" if stats else "—|—"
+            details.append(
+                f"|{name}|{pair['club']}|{pair['seed']}|{status}|{football}|{delta}|{attempts}|"
+                f"{usage['calls']}|{usage['tokens']}|{usage['cost']:.9f}|{usage['reserved']:.9f}|"
+                f"{usage['latency_ms'] / 1000:.2f}|{failure_text(pair)}|"
             )
-        save(root / "comparison.json", rows)
-        (root / "comparison.md").write_text("\n".join(lines) + "\n")
-        if report_data["completion"] < 1:
-            return False
-    return True
+    save(root / "comparison.json", rows)
+    (root / "comparison.md").write_text("\n".join(lines + details) + "\n")
