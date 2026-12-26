@@ -14,12 +14,13 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .decisions import InvalidReply
 from .football import Invalid, require
-from .model import Model
+from .model import TIMEOUT, Model
 from .notebook import Request as NotebookRequest
 from .runner import ProviderFailure, encode, save
 
 BASE = "https://openrouter.ai/api/v1"
 UNIT = 10**9  # integer billionths of a dollar, rounded up per charge
+TYPICAL_REPLY = 800  # output tokens set aside per call, not a cap
 
 
 def money(value, *, zero=False):
@@ -141,11 +142,11 @@ class Budget:
             yield db
 
     def estimate(self, body):
-        # A conservative estimate across tokenizers, allowing for chat wrappers.
+        # Replies are uncapped, so allow for a typical one and record the real cost.
+        # The prompt side is conservative across tokenizers and chat wrappers.
         prompt = len(encode(body["messages"]).encode()) + 1024
         return units(
-            (self.input_rate * prompt + self.output_rate * body["max_tokens"])
-            / 1_000_000
+            (self.input_rate * prompt + self.output_rate * TYPICAL_REPLY) / 1_000_000
         )
 
     def reserve(self, run, body, obs, correction, *, last_turn=None):
@@ -255,7 +256,7 @@ def post(body):
             "Content-Type": "application/json",
         },
     )
-    with build_opener(NoRedirect()).open(req, timeout=60) as response:
+    with build_opener(NoRedirect()).open(req, timeout=TIMEOUT) as response:
         return json.load(response, parse_float=Decimal)
 
 
@@ -346,9 +347,12 @@ class OpenRouter(Model):
             if not all(type(n) is int and 0 <= n < 2**40 for n in tokens):
                 tokens = [None] * 3
                 raise ProviderFailure("Missing or invalid OpenRouter token counts")
-            if cost > estimate:
+            # A long reply may cost more than its reservation, but never more than
+            # the price ceilings allow for the tokens it reports.
+            extra = max(0, tokens[1] - TYPICAL_REPLY)
+            if cost > estimate + units(self.budget.output_rate * extra / 1_000_000):
                 raise ProviderFailure(
-                    "OpenRouter charge exceeded the reservation. Review pricing before resuming"
+                    "OpenRouter charge exceeded the price limits. Review pricing before resuming"
                 )
             choice = data["choices"][0]
             if (

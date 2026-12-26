@@ -12,6 +12,8 @@ from .notebook import DOCUMENT, MAX_NOTE, POLICY, request
 from .numbers import PLAYER_IDS
 from .runner import ProviderFailure, encode, scripted
 
+TIMEOUT = 600  # seconds, long enough for models that reason before answering
+
 
 def fake_client(body):
     state = json.loads(body["messages"][-1]["content"])
@@ -48,7 +50,7 @@ class Model:
             context="one observation + full notebook + last note + requested results at this stop + most recent rejection",
             memory=POLICY.copy(),
             max_note=MAX_NOTE,
-            max_tokens=800,
+            max_tokens=None,
             tools=[DOCUMENT],
             endpoint=self.endpoint if not client and model != "offline" else "offline",
         )
@@ -83,7 +85,7 @@ class Model:
             data=encode(body).encode(),
             headers=headers,
         )
-        with urlopen(req, timeout=60) as response:
+        with urlopen(req, timeout=TIMEOUT) as response:
             return json.load(response)
 
     def restore(self, rows, result):
@@ -107,7 +109,6 @@ class Model:
         message = encode(state)
         return dict(
             model=self.metadata["model"],
-            max_tokens=self.metadata["max_tokens"],
             messages=[
                 dict(
                     role="system",

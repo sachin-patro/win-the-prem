@@ -252,7 +252,7 @@ class OpenRouterTests(unittest.TestCase):
                 "--input-price-limit",
                 "0",
             )
-            # Reserve 800 output tokens at $4/M plus the first two mock charges.
+            # Set aside 800 output tokens at $4/M plus the first two mock charges.
             limit = "0.00331"
             with self.assertRaises(SystemExit):
                 self.cli(*args, "--max-cost-usd", limit)
@@ -356,13 +356,26 @@ class OpenRouterTests(unittest.TestCase):
                 else:
                     self.assertEqual(agent.usage["cost"], response["cost"])
 
+    def test_long_replies_are_uncapped_and_charged_in_full(self):
+        agent = OpenRouter(MODEL, Budget(self.root, "0.05"), "season")
+        long = dict(
+            prompt_tokens=100, completion_tokens=20_000, total_tokens=20_100, cost=0.08
+        )
+        data = dict(usage=long, choices=[dict(message=dict(content='{"action":{}}'))])
+        with patch("prem.openrouter.post", return_value=data) as post:
+            self.assertEqual(agent(OBS, None), {})
+            with self.assertRaisesRegex(ProviderFailure, "budget stop"):
+                agent(OBS, None)
+        self.assertEqual(post.call_count, 1)
+        self.assertNotIn("max_tokens", post.call_args.args[0])
+        self.assertEqual(agent.usage["cost"], 0.08)
+        self.assertEqual(agent.usage["reserved"], 0)
+
     def test_simultaneous_reservations(self):
         def reserve(name):
-            ledger = Budget(self.root, 0.0015)
+            ledger = Budget(self.root, 0.005)
             try:
-                ledger.reserve(
-                    name, dict(model=MODEL, messages=[], max_tokens=1), OBS, False
-                )
+                ledger.reserve(name, dict(model=MODEL, messages=[]), OBS, False)
                 return True
             except ProviderFailure:
                 return False
