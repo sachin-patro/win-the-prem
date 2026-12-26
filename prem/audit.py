@@ -141,7 +141,7 @@ def protocol():
         max_attempts=MAX_ATTEMPTS,
         player_ids=metadata["player_ids"],
         max_note=metadata["max_note"],
-        max_tokens=metadata["max_tokens"],
+        max_tokens=800,
         prompt_template_sha256=sha256(
             model_prompt(BRIEF, references(), SHORT_REPLY).encode()
         ).hexdigest(),

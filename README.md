@@ -299,8 +299,10 @@ and `touchline` for one model at a time, and with [Harbor](harbor_prem/README.md
   Set `--input-price-limit` and `--output-price-limit` to change them. Per-request
   fees and provider fallback are disabled. Requests stop if no route qualifies.
 - Before each request the runner reserves one input token per serialized
-  message byte plus 1,024 tokens of overhead and up to 800 output tokens.
-  It reconciles this estimate against [reported usage](https://openrouter.ai/docs/guides/guides/usage-accounting).
+  message byte plus 1,024 tokens of overhead and 800 output tokens. Replies
+  have no length limit, so one long reply can pass `--max-cost-usd` before the
+  next request is stopped. It reconciles this estimate against
+  [reported usage](https://openrouter.ai/docs/guides/guides/usage-accounting).
   Tokenization and final charges can vary. The local check can stop early
   or underestimate a charge, so keep the provider-side limit in place.
 - A timeout or unknown charge retains the reservation. Provider failures
@@ -332,9 +334,9 @@ football attempts per decision. Football actions and optional requests share
 3,344 calls per full season (684 with prematch control). Unused attempts
 become available for later requests. When
 `notebook_status.action_required` is true, submit a football action.
-The adapter allows 800 output
-tokens per call with a 60s timeout. A season has 152 scheduled decisions and up
-to 76 extras. Provider failures stop the run and are recorded separately.
+The adapter sets no output token limit, so the provider's own maximum applies.
+Calls time out after 600s. A season has 152 scheduled decisions and up to 76
+extras. Provider failures stop the run and are recorded separately.
 Usage depends on the server returning total_tokens and optionally cost.
 Do not send the operator manifest, seed or replay files to a manager.
 

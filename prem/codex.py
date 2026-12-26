@@ -110,7 +110,6 @@ class Codex(Model):
     def __init__(self, model=None):
         super().__init__(model or "Codex default", client=self.complete)
         self.model = model
-        self.metadata["max_tokens"] = None
         self.metadata.update(
             endpoint="codex exec", auth="chatgpt", reasoning="low", protocol=3
         )
