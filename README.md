@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" width="112" alt="A football resting in a trophy">
+<img src="docs/images/logo.svg" height="160" alt="A silver trophy with a gold crown, gold lions on its handles and a green base">
 
 # Win the Prem
 
@@ -10,6 +10,7 @@ An AI takes charge of a real 2026/27 squad for a simulated season.<br>Its score 
 
 <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
 <img src="https://img.shields.io/badge/Dependencies-none-14894E?style=for-the-badge" alt="Dependencies none">
+<img src="https://img.shields.io/badge/Harbor-task-6E56CF?style=for-the-badge" alt="Harbor task">
 <img src="https://img.shields.io/badge/Season-2026%2F27-C77700?style=for-the-badge" alt="Season 2026/27">
 
 </div>
@@ -61,6 +62,20 @@ python3 -m prem evaluate --manager openrouter --model provider/model \
 
 For a scored run of three full seasons, see [Run a model](docs/models.md). It also covers ChatGPT subscriptions and local models.
 
+### Run it as a Harbor task
+
+Win the Prem also works as a [Harbor](https://github.com/harbor-framework/harbor) task. The season runs in Docker, and a separate container replays every decision to check the score. With Docker and [uv](https://docs.astral.sh/uv/) installed, this plays two free matches:
+
+```sh
+python3 -m harbor_prem
+```
+
+To test a model, add `--agent openrouter --model provider/model --max-cost-usd 1`. To use the task in your own Harbor setup, build a folder you can copy anywhere:
+
+```sh
+python3 -m harbor_prem --build-only --preset standard
+```
+
 ## Learn more
 
 | Guide | What it covers |
@@ -68,6 +83,7 @@ For a scored run of three full seasons, see [Run a model](docs/models.md). It al
 | [Play it yourself](docs/play.md) | Manage a club from your terminal |
 | [How the benchmark works](docs/benchmark.md) | Trials, scoring and match reports |
 | [Run a model](docs/models.md) | Providers, settings and spending |
+| [Run with Harbor](harbor_prem/README.md) | Agents, grading and exported tasks |
 | [Data](prem/data/README.md) | Where the squads, fixtures and ratings come from |
 
 <sub>Unofficial. Not affiliated with the Premier League, its clubs or EA Sports. Similar projects: [FM-Bench](https://arxiv.org/abs/2608.18423), [FromPitch2Board](https://arxiv.org/abs/2609.34710).</sub>
