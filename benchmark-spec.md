@@ -68,7 +68,7 @@ Ship a standard full-season preset and two full-season stress presets: **Thin be
 
 Record a run manifest, matchweek events, accepted plans, validation failures, signings, final table, and paired score. Store internal scenario seeds in operator artifacts and keep them out of live observations. Include enough event detail to explain a shift in the table from squad changes, fatigue, tactics, and match outcomes. Give each run a stable ID and put its engine and configuration versions in the manifest.
 
-Ship a lightweight local replay viewer that reads completed run artifacts. Show table position and points across matchweeks, then let the viewer open a fixture and scrub through its timeline. At each decision show what the manager saw, the action it took, and the following events. Include starting and updated XIs, substitutions, tactical shifts, transfers, and injuries. Support comparing a model season or a match scenario with its paired baseline. Use the same artifacts for the CLI report and viewer. [Charter replay viewer reference](https://github.com/vtrivedy/simulations/tree/main/sims/charter/viewer)
+Ship a lightweight local replay viewer that reads completed run artifacts. Show points across matchweeks for the managed season and its paired baseline, then let the viewer open a fixture and step through its decisions. At each decision show what the manager saw, its reasoning, its notebook at that moment, what it changed, and the events until the next decision. Include lineups, substitutions, tactical shifts, transfers, and injuries. Use the same artifacts for the CLI report and viewer. [Charter replay viewer reference](https://github.com/vtrivedy/simulations/tree/main/sims/charter/viewer)
 
 ## How to score it
 

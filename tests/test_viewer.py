@@ -5,9 +5,12 @@ import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
+from prem.crests import load
 from prem.league import Scenario
-from prem.runner import lines, read
+from prem.model import Model, fake_client
+from prem.runner import lines, read, run
 from prem.study import evaluate, touch_study
 from prem.viewer import data, render
 
@@ -18,39 +21,91 @@ class ViewerTests(unittest.TestCase):
             root = Path(temp)
             report = evaluate(root, [Scenario()], "strongest")
             page = render(root).read_text()
-            for marker in ("__SCRIPT__", "__STYLE__", "__STADIUM__", "__BUNDLE__"):
+            for marker in ("__SCRIPT__", "__STYLE__", "__BUNDLE__"):
                 self.assertNotIn(marker, page)
             encoded = re.search(r'atob\(\s*["\x27]([a-zA-Z0-9+/=]+)', page)[1]
             payload = json.loads(gzip.decompress(base64.b64decode(encoded)))
             self.assertEqual(payload["pair"], report["pairs"][0])
-            for run, key in zip(
-                payload["runs"], ["candidate", "baseline"], strict=True
-            ):
-                folder = root / payload["pair"][key]
-                self.assertEqual(
-                    run["weeks"][-1]["table"], read(folder / "result.json")["table"]
-                )
-                self.assertEqual(
-                    [d for week in run["weeks"] for d in week["decisions"]],
-                    list(lines(folder / "decisions.jsonl")),
-                )
-                for week in run["weeks"]:
-                    game = week["games"][0]
-                    self.assertIn("FUL", (game["home"], game["away"]))
-                    side = game["starting"][int(game["away"] == "FUL")]
-                    squad = week["decisions"][0]["observation"]["squad"]
-                    for player in squad:
-                        self.assertEqual(side["names"][player["id"]], player["name"])
-                    self.assertEqual(
-                        game["score"],
-                        [
-                            sum(
-                                e.get("outcome") == "goal" and e["team"] == t
-                                for e in game["events"]
-                            )
-                            for t in (0, 1)
-                        ],
-                    )
+            self.assertEqual(payload["crests"], {})
+
+            def final(key):
+                table = read(root / payload["pair"][key] / "result.json")["table"]
+                return next(row for row in table if row["club"] == "FUL")
+
+            season = payload["run"]
+            self.assertEqual(season["weeks"][-1]["row"], final("candidate"))
+            self.assertEqual(payload["baseline"][-1], final("baseline"))
+            self.assertEqual(len(payload["baseline"]), len(season["weeks"]))
+            shown = [d for week in season["weeks"] for d in week["decisions"]]
+            slots = [d.pop("slots", None) for d in shown]
+            folder = root / payload["pair"]["candidate"]
+            self.assertEqual(shown, list(lines(folder / "decisions.jsonl")))
+            for d, spots in zip(shown, slots, strict=True):
+                if spots:
+                    self.assertLessEqual(set(spots.values()), {*d["action"]["xi"]})
+            for week in season["weeks"]:
+                game = week["game"]
+                self.assertIn("FUL", (game["home"], game["away"]))
+                side = game["starting"][int(game["away"] == "FUL")]
+                for player in week["decisions"][0]["observation"]["squad"]:
+                    self.assertEqual(side["names"][player["id"]], player["name"])
+                goals = [
+                    e["team"] for e in game["events"] if e.get("outcome") == "goal"
+                ]
+                self.assertEqual(game["score"], [goals.count(0), goals.count(1)])
+
+    def test_each_decision_shows_the_notebook_at_that_moment(self):
+        """A kickoff entry appears from that decision on, beside the agent's thinking."""
+
+        def client(body):
+            reply = fake_client(body)
+            message = reply["choices"][0]["message"]
+            message["reasoning"] = "Their left side looks weak."
+            state = json.loads(body["messages"][-1]["content"])
+            kickoff = state["observation"]["phase"] == "prematch"
+            if kickoff and not state.get("notebook_results"):
+                entry = dict(op="append", text="Attack their left.")
+                message["content"] = json.dumps(dict(notebook=entry))
+            return reply
+
+        with TemporaryDirectory() as temp:
+            result = run(
+                Scenario(club="CHE", roster="2026-27", preset="single"),
+                "fake",
+                Model(client=client),
+                temp,
+            )
+            season = data(Path(temp) / result["run"])["run"]
+        versions = season["notebooks"]
+        self.assertEqual(versions[0], "")
+        self.assertIn("Attack their left.", versions[1])
+        first, *later = season["weeks"][0]["decisions"]
+        self.assertEqual(
+            (first["notebook"]["before"], first["notebook"]["after"]), (0, 1)
+        )
+        self.assertEqual(first["notebook"]["events"][0]["request"]["op"], "append")
+        for d in later:
+            self.assertEqual((d["notebook"]["before"], d["notebook"]["after"]), (1, 1))
+        for d in (first, *later):
+            for reply in d["notebook"]["replies"]:
+                self.assertEqual(reply["reasoning"], "Their left side looks weak.")
+        # The page uses the squad numbers that the agent saw.
+        seen = first["observation"]
+        offered = {p["id"] for p in seen["squad"] + seen["market"]}
+        self.assertLessEqual(set(first["action"]["xi"]), offered)
+        self.assertEqual(set(first["slots"].values()), set(first["action"]["xi"]))
+
+    def test_crests_are_optional_and_cached(self):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
+        with TemporaryDirectory() as temp:
+            folder = Path(temp) / "crests"
+            with patch("prem.crests.urlopen", side_effect=OSError):
+                self.assertEqual(load(["CHE", "ARS"], folder), {})
+            with patch("prem.crests.urlopen") as fetch:
+                fetch.return_value.__enter__.return_value.read.return_value = svg
+                self.assertEqual(load(["CHE"], folder), {"CHE": svg.decode()})
+                self.assertEqual(load(["CHE"], folder), {"CHE": svg.decode()})
+                fetch.assert_called_once()
 
     def test_snapshot_view(self):
         with TemporaryDirectory() as temp:
@@ -60,6 +115,6 @@ class ViewerTests(unittest.TestCase):
             self.assertEqual(len(cases), 3)
             for case in cases:
                 self.assertEqual(
-                    case["runs"][0]["weeks"][0]["decisions"][0]["action"],
+                    case["weeks"][0]["decisions"][0]["action"],
                     case["summary"]["action"],
                 )

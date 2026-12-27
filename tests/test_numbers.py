@@ -134,7 +134,7 @@ class NumberTests(unittest.TestCase):
             self.assertEqual(row["observation"]["squad"][2]["id"], "P244851")
             decisions = [d for w in season(path)["weeks"] for d in w["decisions"]]
             self.assertEqual([d["observation"] for d in decisions], sent)
-            self.assertEqual(decisions[0]["numbered_action"], scripted(sent[0]))
+            self.assertEqual(decisions[0]["action"], scripted(sent[0]))
             return sent
 
         with TemporaryDirectory() as temp:

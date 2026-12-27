@@ -5,560 +5,592 @@ const esc = (value) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const names = {
+const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+const capital = (s) => s[0].toUpperCase() + s.slice(1);
+const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n);
+const ordinal = (n) => n + ((!(n > 10 && n < 14) && { 1: "st", 2: "nd", 3: "rd" }[n % 10]) || "th");
+const list = (items) => (items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " and " + items.at(-1));
+
+const managers = {
   strongest: "Strongest XI",
-  adaptive: "Adaptive",
-  hold: "No changes",
-  human: "Human",
-  fake: "Test manager",
+  adaptive: "Baseline manager",
+  human: "Human manager",
 };
-const cases = {
-  protect: "Protect a lead",
-  press: "Play through a press",
-  chase: "Chase an equalizer",
+const cases = { protect: "Protect a lead", press: "Beat the press", chase: "Chase an equalizer" };
+const words = {
+  press: { high: "high press", balanced: "balanced press", low: "low press" },
+  route: { wide: "attack down the wings", central: "attack through the middle", direct: "play direct" },
+  cover: { left: "protect the left", right: "protect the right", center: "protect the middle", balanced: "cover both sides" },
 };
-const ordinal = (n) => n + ({ 1: "st", 2: "nd", 3: "rd" }[n] || "th");
-const timeLabel = (t) => (t === 0 ? "Kickoff" : t === 90 ? "Full time" : t + "′");
-const label = (r) => esc(Object.hasOwn(names, r.label) ? names[r.label] : r.label);
+const tactics = {
+  formation: ["Formation", (v) => v],
+  press: ["Pressing", (v) => capital(words.press[v])],
+  route: ["Attack", (v) => capital(words.route[v])],
+  cover: ["Defense", (v) => capital(words.cover[v])],
+  outlet: ["Counterattack", (v) => (v ? "Keep a forward up" : "Everyone defends")],
+};
+
+let data, run, club;
+let search = { text: "", only: "all" };
+
 const clubName = (code) => esc(data.clubs[code] || code);
-const fixture = (game) => clubName(game.home) + " vs " + clubName(game.away);
-const chevron =
-  '<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const teamColors = {
-  ARS: "df1532 ffffff",
-  AVL: "772749 a2dafe",
-  BOU: "d72337 191919",
-  BRE: "e32a3e ffffff",
-  BHA: "2364d0 ffffff",
-  CHE: "204ed7",
-  CRY: "2551bf e01d32",
-  EVE: "1548bd",
-  FUL: "ffffff 222831",
-  IPS: "1054c0",
-  LEI: "194ec4",
-  LIV: "cf122e",
-  MCI: "86cef0",
-  MUN: "d51c25",
-  NEW: "191919 ffffff",
-  NFO: "ed2538",
-  SOU: "d62127 ffffff",
-  TOT: "ffffff 192455",
-  WHU: "712637 98ceee",
-  WOL: "ffae1c",
-  COV: "9bd8f9",
-  HUL: "ffa617 21242b",
-  LEE: "ffffff",
-  SUN: "eb243b ffffff",
+const crest = (code) =>
+  `<span class="crest">${data.crests[code] ? `<img src="${data.crests[code]}" alt="">` : esc(code)}</span>`;
+const manager = () => esc(managers[run.manager] || run.label);
+const us = (g) => (g.away === club ? 1 : 0);
+const opponent = (g) => (us(g) ? g.home : g.away);
+const anyone = (g, id) => esc(g.starting[0].names?.[id] || g.starting[1].names?.[id] || id);
+const surname = (name) => name.split(" ").at(-1);
+const at = (d) => d.observation.minute || 0;
+const live = (d) => d.observation.phase !== "prematch";
+const clock = (minute) => (minute ? minute + "′" : "KO");
+
+// What a decision changed. Kickoff plans are compared with the last kickoff plan.
+
+const known = (d) => {
+  const o = d.observation;
+  const people = [...(o.squad || []), ...(o.market || []), ...(o.xi || []), ...(o.bench || []), ...(o.forced || [])];
+  return new Map(people.map((p) => [String(p.id), p]));
 };
-function shirt(code) {
-  const [body, trim] = teamColors[code].split(" ");
-  const stripes = ["BOU", "BRE", "BHA", "CRY", "NEW", "SOU", "HUL", "SUN"].includes(code);
-  return `<svg viewBox="0 0 32 32" class="shirt" aria-hidden="true">
- <path d="M11 3Q16 10 21 3L27 5L31 13L25 16L24 13V29H8V13L7 16L1 13L5 5Z" stroke="#182657" stroke-opacity=".22" fill="#${body}"/>
- ${stripes ? `<path d="M11 5v24m10-24v24" stroke="#${trim}" stroke-width="4"/>` : trim ? `<path d="M5 5 1 13 7 16 10 4M27 5 31 13 25 16 22 4" fill="#${trim}"/>` : ""}
- <path d="M11 3Q16 11 21 3M10 27h12" stroke="#101b39" stroke-opacity=".2" fill="none" stroke-width="2"/></svg>`;
+const person = (people, id) => people.get(String(id)) || { name: String(id) };
+function changed(d, before) {
+  const a = d.action;
+  const old = live(d) ? d.observation.plan : before?.action;
+  const keys = Object.keys(tactics).filter((k) => a[k] != null && (!old || a[k] !== old[k]));
+  return { old, keys, subs: a.subs || [], sign: a.sign, moved: live(d) && a.slots ? 1 : 0 };
 }
-
-let data,
-  runs,
-  club,
-  scenario,
-  week,
-  game = 0,
-  minute = 90,
-  metric = "rank",
-  page = "Overview",
-  panel = "Highlights",
-  matchOpen = false;
-let returnScroll = 0;
-const visible = () => ($("compare").checked ? runs : runs.slice(0, 1));
-const weeks = () => runs[0].weeks;
-const byRun = (fn) => visible().map(fn).join("");
-const columns = (fn) =>
-  `<div class="columns">${byRun((r, i) => `<article>${visible().length > 1 ? tag(r, i) : ""}${fn(r, i)}</article>`)}</div>`;
-const tag = (r, i) => `<span class="tag manager-${i}">${label(r)}</span>`;
-const option = (text, i, value) =>
-  `<option value="${i}" ${value === i ? "selected" : ""}>${text}</option>`;
-const buttons = (items, selected, attr) =>
-  items
-    .map((s) => `<button data-${attr}="${s}" aria-pressed="${selected === s}">${s}</button>`)
-    .join("");
-const selectWeek = () =>
-  `<select id="week" aria-label="Matchweek">${weeks()
-    .map((_, i) => option("Week " + (i + 1), i, week))
-    .join("")}</select>`;
-
-function about() {
-  const intro = {
-    strongest:
-      "Picks the highest-rated available players for a 4-4-2 and sticks with that plan. Makes no transfers.",
-    adaptive:
-      "A scripted manager that considers fitness, form and opponents. It can sign players, change tactics and make substitutions.",
-    hold: "Keeps the original plan for the remainder of the match.",
-  };
-  const s = runs[0].settings;
-  $("settings").innerHTML =
-    runs
-      .map(
-        (
-          r,
-        ) => `<h3>${label(r)}</h3><p>${Object.hasOwn(intro, r.label) ? intro[r.label] : "Controls " + clubName(club) + " at each decision."}</p>
- ${r.result ? `<small>${r.result.decisions} decisions · ${r.result.invalid} invalid submissions · ${r.result.attempts == null ? r.result.fallbacks + " historical fallbacks" : r.result.attempts + " attempts" + (r.result.assigned_decisions ? " · " + r.result.first_attempt_valid + "/" + r.result.assigned_decisions + " valid first try" : "")} · ${r.result.calls} model calls</small>` : ""}`,
-      )
-      .join("") +
-    (s
-      ? `<h3>Run settings</h3><p>${s.roster === "2026-27" ? "2026/27 squads" : "Simulated players"} · ${esc(s.preset)} · Seed ${s.seed}</p>
- ${data.pair ? `<p>Both managers start with the same club and schedule. We compare their league points after 38 matches.</p>${data.n > 1 && data.mean != null ? `<p>Average points difference across ${data.n} pairs is ${data.mean}.</p>` : ""}` : ""}`
-      : `<p>This is one example from ${scenario.summary.rows.length} paired simulations, using seed ${scenario.summary.example_seed}.</p>`);
-  $("details").showModal();
-}
-
-// Standings and club news follow the selected week. The overview always
-// describes the complete run, including when returning from an earlier match.
-const summaryWeek = () => (["Table", "Club"].includes(page) ? week : weeks().length - 1);
-function seasonHeader() {
-  const current = runs[0].settings.roster === "2026-27";
-  $("result").innerHTML =
-    `<div class="eyebrow">Premier League &nbsp; / &nbsp; ${current ? "2026/27" : "Simulated squads"}</div>
- <h1>${clubName(club)}</h1>
- <div class="manager">Manager · ${label(runs[0])} &nbsp;·&nbsp; ${summaryWeek() + 1} ${summaryWeek() === 0 ? "match" : "matches"}</div>
- <div class="numbers">${["Position", "Points", "Wins", "Draws", "Losses"]
-   .map((text, i) => {
-     const r = weeks()[summaryWeek()].row;
-     return `<div><strong>${[ordinal(r.rank), r.pts, r.w, r.d, r.l][i]}</strong>${text}</div>`;
-   })
-   .join("")}</div>`;
-}
-function comparison() {
-  if (visible().length < 2) return "";
-  if (scenario) {
-    const s = scenario.summary,
-      signal = {
-        entries_against: "Opponent box entries",
-        own_third_losses: "Possession lost near goal",
-        shots: "Shots",
-      }[s.metric];
-    return `<details class="summary"><summary>Averages over ${s.rows.length} simulations</summary>${byRun((r, i) => `<p>${tag(r, i)} · ${s.means.points[i]} points · ${signal} ${s.means.signal[i]}</p>`)}</details>`;
+function title(d, before) {
+  const c = changed(d, before);
+  const parts = c.keys.map((k) =>
+    k === "formation" ? d.action[k] : k === "outlet" ? (d.action[k] ? "keep a forward up" : "everyone defends") : words[k][d.action[k]],
+  );
+  if (!live(d)) {
+    if (!c.old) return "Set the opening plan";
+    if (c.sign) parts.unshift(`sign ${surname(person(known(d), c.sign).name)}`);
+    return parts.length ? capital(parts.join(", ")) : "Same tactics as last match";
   }
-  const gap = runs[0].weeks[summaryWeek()].row.pts - runs[1].weeks[summaryWeek()].row.pts;
-  const margin =
-    gap === 0
-      ? "level on points"
-      : Math.abs(gap) +
-        " point" +
-        (Math.abs(gap) === 1 ? "" : "s") +
-        " " +
-        (gap > 0 ? "ahead" : "behind");
-  return `<div class="summary">${byRun((r, i) => `<span>${tag(r, i)} &nbsp; ${ordinal(r.weeks[summaryWeek()].row.rank)} · ${r.weeks[summaryWeek()].row.pts} pts</span>`)}
- <span>${label(runs[0])} is ${margin} after ${summaryWeek() + 1} ${summaryWeek() === 0 ? "match" : "matches"}.</span></div>`;
+  if (c.subs.length) parts.unshift(count(c.subs.length, "substitution"));
+  if (c.moved) parts.push("positions moved");
+  return parts.length ? capital(parts.join(", ")) : "Kept the plan";
+}
+const isChange = (d, before) => {
+  const c = changed(d, before);
+  return Boolean(c.keys.length || c.subs.length || c.sign || c.moved);
+};
+const edits = (visit) => (visit ? visit.before !== visit.after : false);
+
+// Every step of the season in order. A step is a decision or a full-time review.
+
+let steps = [];
+function index(weeks) {
+  steps = [];
+  let kickoff;
+  weeks.forEach((w, k) => {
+    w.steps = w.decisions.map((d) => {
+      const o = d.observation;
+      d.errors ||= [];
+      // Older runs and saved situations list players without names.
+      for (const p of [...(o.squad || []), ...(o.xi || []), ...(o.bench || []), ...(o.forced || [])]) p.name ||= anyone(w.game, p.id);
+      const before = live(d) ? undefined : kickoff;
+      if (!live(d)) kickoff = d;
+      return { k, w, d, before, visit: d.notebook, title: title(d, before), changed: isChange(d, before) };
+    });
+    const review = w.decisions.at(-1).review;
+    if (review) w.steps.push({ k, w, visit: review, title: "Reviewed the match", review: true });
+    w.steps.forEach((s, i) => Object.assign(s, { i, edited: edits(s.visit), rejected: s.review ? 0 : s.d.errors.length }));
+    steps.push(...w.steps);
+  });
+}
+const link = (s) => `#match-${s.k + 1}/${s.i + 1}`;
+const written = (s) =>
+  [
+    s.d?.reason,
+    ...(s.visit?.replies || []).map((r) => r.reasoning),
+    s.d?.note,
+    ...(s.visit?.events || []).map((e) => e.request?.text),
+  ].filter((t) => typeof t === "string" && t);
+
+// Season
+
+const filters = {
+  all: ["All matches", () => true],
+  changed: ["Changed the plan", (s) => s.changed],
+  rejected: ["Rejected answers", (s) => s.rejected],
+  edited: ["Notebook edits", (s) => s.edited],
+};
+function health() {
+  const r = run.result;
+  const models = [...new Set(steps.flatMap((s) => (s.visit?.replies || []).map((x) => x.model)).filter(Boolean))];
+  const facts = [
+    [run.rules ? "Manager" : "Model", manager()],
+    models.length && models.join() !== run.label && ["Answered by", esc(models.join(", "))],
+    run.started && ["Run on", new Date(run.started).toLocaleDateString("en-US", { dateStyle: "medium" })],
+    ["Decisions", r.decisions],
+    !run.rules && ["Rejected answers", r.invalid ?? 0],
+    !run.rules && r.calls != null && ["Model calls", r.calls],
+    !run.rules && ["Cost", r.cost == null ? "Not reported" : "$" + r.cost.toFixed(2)],
+    ["Setup", `${run.settings.roster === "2026-27" ? "2026/27 squads" : "Simulated players"}, seed ${run.settings.seed}`],
+  ];
+  return `<dl class="facts">${facts
+    .filter(Boolean)
+    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
+    .join("")}</dl>`;
+}
+function result() {
+  const row = run.weeks.at(-1).row;
+  const place = `${ordinal(row.rank)} with ${count(row.pts, "point")}`;
+  if (!data.baseline) return `<h2>Result</h2><p class="score">${row.pts}</p><p>Finished ${place}. There is no baseline season to compare it with.</p>`;
+  const base = data.baseline.at(-1);
+  const gap = row.pts - base.pts;
+  const scored = data.pair.delta != null;
+  const compare = `Finished ${place}. The baseline manager got ${base.pts}.`;
+  const average = data.n > 1 && data.mean != null ? ` Average over ${data.n} seasons: ${signed(data.mean)}.` : "";
+  return `<h2>${scored ? "Score" : "Not scored"}</h2><p class="score">${signed(gap)}</p><p>${compare}${average}</p>
+  ${scored ? "" : `<p class="soft">${esc(data.pair.exclusion || "Only full 38-match seasons count.")}</p>`}`;
 }
 function chart() {
-  const rank = metric === "rank",
-    n = weeks().length;
-  const max = rank
-    ? 20
-    : Math.max(4, Math.ceil(Math.max(...visible().map((r) => r.weeks.at(-1).row.pts)) / 4) * 4);
-  const ticks = rank ? [1, 5, 10, 15, 20] : [max, max * 0.75, max / 2, max * 0.25, 0];
-  const x = (i) => (n === 1 ? 50 : (100 * i) / (n - 1)),
-    y = (v) => (rank ? (100 * (v - 1)) / 19 : 100 * (1 - v / max));
-  const shape = (r, i) => {
-    const coords = r.weeks.map((w, j) => x(j) + "," + y(w.row[metric])).join(" ");
-    return `<g class="manager-${i}">${i ? "" : `<polygon points="0,100 ${coords} 100,100" fill="url(#wash)"/>`}
- <polyline points="${coords}" fill="none" stroke="var(--line)" stroke-dasharray="${i ? "6 4" : "none"}" stroke-width="2.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>`;
-  };
-  const tickWeeks =
-    n <= 5
-      ? Array.from({ length: n }, (_, i) => i)
-      : [0, ...[1, 2, 3].map((k) => Math.round((n * k) / 4) - 1), n - 1];
-  const top = weeks().filter((w) => w.row.rank <= 4).length;
-  const final = weeks().at(-1).row;
-  return `<article class="trend"><div class="row"><h2>Season progress</h2>
- <div class="segment">${buttons(["Position", "Points"], rank ? "Position" : "Points", "metric")}</div></div>
- <div class="plot">
- ${ticks.map((t) => `<div class="grid" style="top:${y(t)}%"><span>${t}</span></div>`).join("")}
- ${tickWeeks.map((t) => `<span class="axis" style="left:${x(t)}%">${t === 0 ? "Wk " : ""}${t + 1}</span>`).join("")}
- <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="#3b70ff" stop-opacity=".18"/><stop offset="1" stop-color="#3b70ff" stop-opacity="0"/></linearGradient></defs>${byRun(shape)}</svg>
- ${weeks()
-   .map(
-     (
-       w,
-       i,
-     ) => `<button class="point" data-open="${i}" style="left:${x(i)}%;width:${Math.min(16, 100 / Math.max(1, n - 1))}%" aria-label="Week ${i + 1}, ${fixture(w.games[0])}, ${ordinal(w.row.rank)}, ${w.row.pts} points">
- ${byRun((r, j) => `<i class="manager-${j}" style="top:${y(r.weeks[i].row[metric])}%"></i>`)}
- <span class="tip ${x(i) < 30 ? "start" : x(i) > 70 ? "end" : ""}">Week ${i + 1}<br>${byRun((r, j) => `<span>${visible().length > 1 ? label(r) + " · " : ""}${rank ? ordinal(r.weeks[i].row.rank) : r.weeks[i].row.pts + " pts"}</span>`)}</span></button>`,
-   )
-   .join("")}
- </div><p class="caption">${rank ? `${clubName(club)} spent <b>${top} of ${n} weeks</b> in the top four.` : `${clubName(club)} averaged <b>${(final.pts / n).toFixed(2)} points</b> per match.`}</p></article>`;
+  const n = run.weeks.length;
+  if (n < 3) return "";
+  const series = [run.weeks.map((w) => w.row.pts), ...(data.baseline ? [data.baseline.map((r) => r.pts)] : [])];
+  const step = Math.max(...series.flat()) > 60 ? 25 : 10;
+  const max = Math.ceil(Math.max(...series.flat(), step) / step) * step;
+  const x = (i) => (100 * i) / (n - 1);
+  const y = (v) => 100 - (100 * v) / max;
+  const line = (points, i) =>
+    `<polyline points="${points.map((v, j) => `${x(j)},${y(v)}`).join(" ")}" fill="none" stroke="${i ? "#8b94a1" : "#2456d6"}" stroke-width="2" ${i ? 'stroke-dasharray="5 4"' : ""} stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  const ticks = [0, 1, 2, 3, 4].map((q) => Math.round((q * (n - 1)) / 4));
+  return `<section><h2>Points after each match</h2>
+  <div class="legend"><span><i></i>${manager()}</span>${data.baseline ? '<span><i class="base"></i>Baseline manager</span>' : ""}</div>
+  <div class="chart">
+  ${Array.from({ length: max / step + 1 }, (_, i) => `<div class="grid" style="top:${y(i * step)}%"><span>${i * step}</span></div>`).join("")}
+  ${[...new Set(ticks)].map((i) => `<span class="tick" style="left:${x(i)}%">${i ? i + 1 : "Match 1"}</span>`).join("")}
+  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${series.map(line).reverse().join("")}</svg>
+  ${run.weeks
+    .map((w, i) => {
+      const g = w.game;
+      const base = data.baseline?.[i].pts;
+      return `<a href="#match-${i + 1}/1" tabindex="-1" style="left:${x(i)}%;width:${100 / (n - 1)}%" aria-label="Match ${i + 1}"><span class="tip ${x(i) < 35 ? "left" : x(i) > 65 ? "right" : ""}">Match ${i + 1}, ${clubName(opponent(g))} ${score(g)}<br>${manager()} ${w.row.pts}${base == null ? "" : `<br>Baseline manager ${base}`}</span></a>`;
+    })
+    .join("")}</div></section>`;
 }
-
-function results(recent) {
-  const n = weeks().length;
-  return `<article class="results"><div class="row"><h2>${recent ? "Recent matches" : "All matches"}</h2>
- ${recent ? '<button class="link" data-page="Matches">View all ' + chevron + "</button>" : '<button class="link" data-league>Other fixtures ' + chevron + "</button>"}</div>
- ${weeks()
-   .map((w, index) => {
-     const i = recent ? n - 1 - index : index;
-     if (recent && index >= 5) return "";
-     const a = weeks()[i].games[0],
-       home = a.home === club,
-       opponent = home ? a.away : a.home;
-     return `<button class="fixture" data-open="${i}">
- ${shirt(opponent)}<span>${clubName(opponent)}<small>Week ${i + 1} · ${home ? "Home" : "Away"}</small></span>
- ${byRun((r, j) => {
-   const [us, them] = home ? r.weeks[i].games[0].score : [...r.weeks[i].games[0].score].reverse();
-   const outcome = us > them ? "Win" : us === them ? "Draw" : "Loss";
-   return `<strong class="manager-${j}" aria-label="${label(r)} ${outcome}, ${us} to ${them}">${us}–${them}</strong>${visible().length === 1 ? `<span class="badge ${outcome}" title="${outcome}">${outcome}</span>` : ""}`;
- })}${chevron}</button>`;
-   })
-   .join("")}</article>`;
+// Season rows name only the opponent, so the managed club's goals come first.
+const score = (g) => (us(g) ? [...g.score].reverse() : g.score).join("–");
+const letter = (g) => {
+  const gap = g.score[us(g)] - g.score[1 - us(g)];
+  return gap > 0 ? "W" : gap < 0 ? "L" : "D";
+};
+function matches() {
+  return `<div class="row head"><span></span><span></span><span>Match</span><span>Result</span><span>Changes</span><span>Rejected</span></div>
+  <div class="rows">${run.weeks
+    .map((w, k) => {
+      const g = w.game;
+      const changes = w.steps.filter((s) => s.changed && live(s.d)).length;
+      const rejected = w.steps.reduce((sum, s) => sum + s.rejected, 0);
+      return `<a class="row" href="#match-${k + 1}/1"><span class="soft num">${k + 1}</span>${crest(opponent(g))}
+      <span>${clubName(opponent(g))}${us(g) ? ' <span class="soft">away</span>' : ""}</span>
+      <span class="result num"><span class="soft">${letter(g)}</span><b>${score(g)}</b></span>
+      <span class="${changes ? "" : "soft"}">${changes ? count(changes, "change") : "None"}</span><span>${rejected || ""}</span></a>`;
+    })
+    .join("")}</div>`;
 }
-function table(r) {
-  const cols = {
-    rank: "#",
-    club: "Club",
-    p: "P",
-    w: "W",
-    d: "D",
-    l: "L",
-    gf: "GF",
-    ga: "GA",
-    gd: "GD",
-    pts: "Pts",
-  };
-  return `<table><thead><tr>${Object.values(cols)
-    .map((k) => `<th>${k}</th>`)
-    .join("")}</tr></thead><tbody>
- ${r.weeks[week].table
-   .map(
-     (row) =>
-       `<tr class="${row.club === club ? "here" : ""}">${Object.keys(cols)
-         .map((k) => `<td>${k === "club" ? shirt(row.club) + clubName(row.club) : row[k]}</td>`)
-         .join("")}</tr>`,
-   )
-   .join("")}
- </tbody></table><small>P played · W wins · D draws · L losses · GF goals scored · GA goals conceded · GD goal difference</small>`;
+function excerpt(text, term) {
+  const i = text.toLowerCase().indexOf(term);
+  const from = i < 60 ? 0 : text.lastIndexOf(" ", i - 50) + 1;
+  const to = i + term.length + 110;
+  return `${from ? "…" : ""}${esc(text.slice(from, i))}<mark>${esc(text.slice(i, i + term.length))}</mark>${esc(text.slice(i + term.length, to))}${to < text.length ? "…" : ""}`;
 }
-function squad(r) {
-  const past = r.weeks.slice(0, week + 1),
-    transfers = past.flatMap((x) => x.transfers).filter((t) => t.club === club);
-  const players = Object.assign(
-    {},
-    ...past.map((x) => x.games[0].starting[x.games[0].home === club ? 0 : 1].names),
-  );
-  const news = past
-    .flatMap((x, i) =>
-      x.news.map(
-        (n) =>
-          `<p>Week ${i + 1} · ${esc(players[n.injury || n.callup] || n.injury || n.callup)} ${n.injury ? "out for " + n.weeks + " week" + (n.weeks === 1 ? "" : "s") : "called up"}</p>`,
-      ),
+function hits() {
+  const term = search.text.trim().toLowerCase();
+  const found = steps.filter(filters[search.only][1]).flatMap((s) => {
+    if (!term) return [[s, s.d?.reason ? esc(s.d.reason) : ""]];
+    const text = written(s).find((t) => t.toLowerCase().includes(term));
+    return text ? [[s, excerpt(text, term)]] : [];
+  });
+  if (!found.length) return '<p class="empty">No decisions match.</p>';
+  return `<p class="soft" style="padding:0 0 10px">${count(found.length, "decision")}</p><div class="rows">${found
+    .map(
+      ([s, text]) => `<a class="hit" href="${link(s)}">${crest(opponent(s.w.game))}<span><b>${esc(s.title)}</b>
+    <span class="soft">Match ${s.k + 1}, ${clubName(opponent(s.w.game))}, ${s.review ? "full time" : at(s.d) ? clock(at(s.d)) : "kickoff"}</span></span>${text ? `<p>${text}</p>` : ""}</a>`,
     )
-    .reverse();
-  return `<h2>Signings · £${transfers.reduce((sum, t) => sum + t.fee, 0)}m spent</h2>
- ${transfers.map((t) => `<p>Week ${t.week} · ${esc(t.name || t.id)} · £${t.fee}m</p>`).join("") || "<p>No signings yet.</p>"}
- <h3>Injuries and call-ups</h3>${news.join("") || "<p>No injuries or call-ups yet.</p>"}`;
+    .join("")}</div>`;
 }
-
-// Match replay. Score and lineups follow the clock. Decisions can reveal
-// the following interval, which is labelled separately from live events.
-const player = (a, id) => esc(a.starting[0].names?.[id] || a.starting[1].names?.[id] || id);
-const at = (d) => d.observation.minute || 0;
-function plan(p, a) {
-  if (p.hold) return "Kept the same plan";
-  return (
-    [
-      p.sign && "Signed " + player(a, p.sign),
-      p.formation,
-      { high: "High press", balanced: "Balanced press", low: "Low press" }[p.press],
-      { wide: "Attack down the wings", central: "Play through the middle", direct: "Play direct" }[
-        p.route
-      ],
-      {
-        left: "Protect the left",
-        right: "Protect the right",
-        center: "Protect the middle",
-        balanced: "Cover both sides",
-      }[p.cover],
-      "outlet" in p ? (p.outlet ? "Keep a forward up" : "Drop back") : "",
-      ...Object.entries(p.slots || {}).map(([slot, id]) => esc(slot) + " · " + player(a, id)),
-      ...(p.subs || []).map(([out, sub]) => player(a, sub) + " on for " + player(a, out)),
-    ]
-      .filter(Boolean)
-      .join(" · ") || "Kept the same plan"
-  );
-}
-const events = {
-  goal: "Goal",
-  red: "Red card",
-  yellow: "Yellow card",
-  injury: "Injury",
-  knock: "Knock",
-  miss: "Shot off target",
-  save: "Shot saved",
-  block: "Shot blocked",
-  turnover: "Lost possession",
-  progress: "Attack",
-  fatigue: "Tiring",
-  change: "Tactical change",
-  emergency: "Forced change",
-};
-function feed(list, a, full = false) {
-  const entries = list.filter(
-    (e) =>
-      full ||
-      e.outcome === "goal" ||
-      ["red", "injury", "yellow", "change", "emergency"].includes(e.kind),
-  );
-  return (
-    entries
-      .map((e) => {
-        const key = e.outcome || e.kind;
-        const desc = [
-          e.player && player(a, e.player),
-          e.second && "Second yellow",
-          e.weeks && "Out for " + e.weeks + " weeks",
-          e.plan && plan(e.plan, a),
-          full && e.xg && e.xg + " expected goals",
-          full &&
-            e.zone &&
-            ({ own: "Defensive third", box: "Penalty area", final: "Final third" }[e.zone] ||
-              esc(e.zone)),
-          full && e.route && esc(e.route),
-          full && e.pressure && esc(e.pressure) + " pressure",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        return `<div class="event ${esc(key)}"><b>${e.minute}′</b><div><strong>${esc(events[key] || key)}</strong> · ${clubName(e.team ? a.away : a.home)}${desc ? "<p>" + desc + "</p>" : ""}</div></div>`;
-      })
-      .join("") || '<p class="empty">No highlights in this interval.</p>'
-  );
-}
-function pitch(a, ev, t) {
-  const side = a.starting[t];
-  let xi = side.xi,
-    slots = side.slots,
-    shape = side.plan;
-  for (const e of ev.filter((e) => e.team === t)) {
-    if (e.xi) {
-      xi = e.xi;
-      slots = e.slots;
-      shape = e.plan;
-    }
-    if (["red", "injury"].includes(e.kind)) xi = xi.filter((id) => id !== e.player);
-  }
-  const assigned = new Map(Object.entries(slots || {}).map(([slot, id]) => [id, slot]));
-  const roleOf = (id) => {
-    const slot = assigned.get(id);
-    if (!slot) return side.roles[id];
-    if (slot === "GK") return "G";
-    if (["LB", "LCB", "RCB", "RB"].includes(slot)) return "D";
-    return slot.endsWith("M") ? "M" : "F";
-  };
-  return `<div class="lineup"><h3>${clubName(t ? a.away : a.home)} · ${esc(shape.formation)}</h3>
- <div class="pitch">${["F", "M", "D", "G"]
-   .map(
-     (role) =>
-       `<div>${xi
-         .filter((id) => roleOf(id) === role)
-         .map((id) => `<span title="${player(a, id)}">${assigned.has(id) ? `<b>${esc(assigned.get(id))}</b>` : ""}${player(a, id).split(" ").at(-1)}</span>`)
-         .join("")}</div>`,
-   )
-   .join("")}</div>
- <p>${plan(shape, a)}</p>
- <details><summary>Starting eleven and bench</summary><p>${side.xi.map((id) => player(a, id)).join(", ")}</p><p>Bench · ${side.bench.map((id) => player(a, id)).join(", ") || "None"}</p></details></div>`;
-}
-function notebook(events, title) {
-  if (!events?.length) return "";
-  return `<section class="notebook"><h3>${title}</h3>${events.map((e) => {
-    const op = e.request?.op || "Invalid request";
-    return `<details><summary>${esc(timeLabel(e.minute))} · ${esc(op)} · version ${esc(e.result.version)}</summary>
- <b>Request</b><pre>${esc(JSON.stringify(e.request, null, 2))}</pre>
- <b>Result</b><pre>${esc(JSON.stringify(e.result, null, 2))}</pre></details>`;
-  }).join("")}</section>`;
-}
-function decisions(w, a) {
-  const ds = w.decisions,
-    i = ds.findLastIndex((d) => at(d) <= minute);
-  if (i < 0) return `<p>The first decision comes at ${timeLabel(at(ds[0]))}.</p>`;
-  const d = ds[i],
-    o = d.observation,
-    end = ds[i + 1] ? at(ds[i + 1]) : 90;
-  const status =
-    o.phase === "prematch"
-      ? "Facing " + clubName(o.opponent)
-      : (o.score[0] === o.score[1] ? "Level" : o.score[0] > o.score[1] ? "Leading" : "Trailing") +
-        " " +
-        o.score.join("–") +
-        " · " +
-        o.counts.join(" vs ") +
-        " players";
-  const context =
-    o.phase === "prematch"
-      ? `Scouts expect a ${esc(o.scout.formation)} formation. ${o.squad.filter((p) => !p.out).length} players available.`
-      : `${clubName(o.opponent.club)} are playing ${esc(o.opponent.formation)}. Recent shots are ${o.recent.us.shots} for ${clubName(club)} and ${o.recent.them.shots} for ${clubName(o.opponent.club)}.`;
-  const raw = (v) => `<pre>${esc(JSON.stringify(v, null, 2))}</pre>`;
-  return `<small>${timeLabel(at(d))} · ${status}</small>
- <h3>${plan(d.action, a)}</h3>
- ${d.fallback ? "<p>Scripted fallback used.</p>" : ""}
- ${d.note ? `<p>Manager’s note · ${esc(d.note)}</p>` : ""}
- <p>${context}</p>
- ${notebook(d.notebook, "Manager’s notebook before this choice")}
- <details><summary>Technical details</summary><b>What the manager saw</b>${raw(o)}
- <b>Submitted action and validation</b>${raw({ action: d.numbered_action ?? d.action, errors: d.errors, note: d.note })}</details>
- <h3>What followed through ${timeLabel(end).toLowerCase()}</h3>
- ${feed(
-   a.events.filter((e) => e.minute > at(d) && e.minute <= end),
-   a,
- )}
- ${minute === 90 ? notebook(d.reflection, "Full-time reflection") : ""}`;
-}
-function matchCard(r) {
-  const w = r.weeks[week],
-    a = w.games[game],
-    ev = a.events.filter((e) => e.minute <= minute);
-  const teams = [a.home, a.away],
-    groups = teams.map((_, i) => ev.filter((e) => e.team === i));
-  const stat = (text, fn) =>
-    `<div class="stat"><b>${fn(groups[0])}</b>${text}<b>${fn(groups[1])}</b></div>`;
-  const goals = groups.map((es) => es.filter((e) => e.outcome === "goal").length);
-  const score = `<div class="score">${teams.map((code) => `<span>${shirt(code)}${clubName(code)}</span>`).join(`<strong>${goals.join(" – ")}</strong>`)}</div>`;
-  let body;
-  if (panel === "Decisions") body = decisions(w, a);
-  else if (panel === "Lineups")
-    body = `<div class="lineups">${teams.map((_, t) => pitch(a, ev, t)).join("")}</div>`;
-  else
-    body = `<details class="stats"><summary>Match stats</summary>
- ${stat("Shots", (es) => es.filter((e) => e.kind === "shot").length)}
- ${stat("Expected goals", (es) => es.reduce((sum, e) => sum + (e.xg || 0), 0).toFixed(2))}
- ${stat("Box entries", (es) => es.filter((e) => e.zone === "box").length)}
- <small>Expected goals measures the quality of the chances created. Box entries count attacks into the penalty area.</small></details>
- ${feed(ev, a)}<details><summary>All events through ${timeLabel(minute).toLowerCase()}</summary>${feed(ev, a, true)}</details>`;
-  return score + body;
-}
-
-function updateClock() {
-  $("time").value = minute;
-  $("minute").value = timeLabel(minute);
-  const times = visible().flatMap((r) => r.weeks[week].decisions.map(at));
-  const stops =
-    panel === "Decisions" ? [...new Set(times)].sort((a, b) => a - b) : [0, 45, 60, 75, 90];
-  $("stops").innerHTML = stops
-    .map((t) => `<button data-time="${t}" aria-pressed="${minute === t}">${timeLabel(t)}</button>`)
+const results = () => (search.text.trim() || search.only !== "all" ? hits() : matches());
+function seasonPage() {
+  const chips = Object.entries(filters)
+    .map(([key, [name, test]]) => {
+      const n = steps.filter(test).length;
+      if (!n) return "";
+      return `<button class="chip" data-only="${key}" aria-pressed="${search.only === key}">${name}${key === "all" ? "" : " " + n}</button>`;
+    })
     .join("");
-  $("content").innerHTML = columns(matchCard);
+  return `<header class="club">${crest(club)}<div><h1>${clubName(club)}</h1><p class="soft">Managed by ${manager()} for ${run.weeks.length === 1 ? "one simulated match" : `${run.weeks.length} simulated matches`}</p></div></header>
+  ${run.manager === "fake" ? '<p class="notice">This is a test run. Its thinking was written by fixed rules, not by an AI model.</p>' : ""}
+  <div class="top"><section>${result()}${health()}</section>${chart()}</div>
+  <div class="find">${steps.some((s) => written(s).length) ? `<input type="search" id="search" placeholder="Search what the agent wrote" aria-label="Search what the agent wrote" value="${esc(search.text)}">` : ""}${chips}</div>
+  <div id="results">${results()}</div>`;
 }
-function matchToolbar() {
-  if (scenario)
-    return `<div class="row"><h1>Fulham vs Brentford</h1><select id="case" aria-label="Scenario">${data.cases.map((c, i) => option(cases[c.name], i, data.cases.indexOf(scenario))).join("")}</select></div>`;
-  return `<div class="row"><button class="link" id="back">← Back to ${page.toLowerCase()}</button>
- <div class="row">${selectWeek()}<select id="game" aria-label="Fixture">${weeks()
-   [week].games.map((a, i) => option(fixture(a), i, game))
-   .join("")}</select></div></div>`;
+
+// Match
+
+function moments(w) {
+  const g = w.game;
+  const goals = [0, 0];
+  return g.events.flatMap((e) => {
+    const code = e.team ? g.away : g.home;
+    const who = e.player && anyone(g, e.player);
+    if (e.outcome === "goal") {
+      goals[e.team]++;
+      return [{ minute: e.minute, code, goal: true, text: `${who}, ${goals.join("–")}` }];
+    }
+    if (e.kind === "red") return [{ minute: e.minute, code, text: `${who} sent off${e.second ? " (second yellow)" : ""}` }];
+    if (e.kind === "yellow") return [{ minute: e.minute, code, text: `${who} booked` }];
+    if (e.kind === "injury") return [{ minute: e.minute, code, text: `${who} injured` }];
+    if (e.kind === "emergency") {
+      const on = (e.subs || []).map(([off, sub]) => `${anyone(g, sub)} on for ${anyone(g, off)}`);
+      return [{ minute: e.minute, code, text: on.length ? `Forced change: ${on.join(", ")}` : `Playing on with ${count(e.xi.length, "player")}` }];
+    }
+    return [];
+  });
 }
-function render() {
-  $("hero").hidden = matchOpen;
-  $("clock").hidden = !matchOpen;
-  $("comparison").hidden = runs.length === 1;
-  $("toolbar").innerHTML = matchOpen ? matchToolbar() : "";
-  $("context").innerHTML = !matchOpen || scenario ? comparison() : "";
-  if (!matchOpen && data.pair?.exclusion) {
-    $("context").insertAdjacentHTML(
-      "afterbegin",
-      `<p class="summary"><b>Unscored run.</b> ${esc(data.pair.exclusion)}</p>`,
-    );
+const badge = (s) =>
+  [s.rejected && count(s.rejected, "rejected answer"), s.edited && "Edited the notebook"].filter(Boolean).join(", ");
+function rail(w, open) {
+  const all = [...moments(w)];
+  let html = "";
+  const flush = (minute) => {
+    while (all.length && all[0].minute <= minute) {
+      const e = all.shift();
+      html += `<li class="event ${e.goal ? "goal" : ""}"><span class="num">${e.minute}′</span><span>${crest(e.code)}<span>${e.text}</span></span></li>`;
+    }
+  };
+  for (const s of w.steps) {
+    flush(s.review ? 90 : at(s.d));
+    const current = s === open;
+    html += `<li><a class="step ${s.changed || s.review ? "" : "kept"}" href="${link(s)}" ${current ? 'aria-current="step"' : ""}><span class="soft num">${s.review ? "FT" : clock(at(s.d))}</span><span>${esc(s.title)}</span>${badge(s) ? `<small class="soft">${badge(s)}</small>` : ""}</a></li>`;
+    if (current) html += "<!--open-->";
   }
-  $("tabs").innerHTML = matchOpen
-    ? buttons(
-        game ? ["Highlights", "Lineups"] : ["Highlights", "Decisions", "Lineups"],
-        panel,
-        "panel",
-      )
-    : buttons(["Overview", "Matches", "Table", "Club"], page, "page");
-  if (matchOpen) {
-    if (!game && visible().length === 1)
-      $("context").innerHTML =
-        `<p class="caption">${clubName(club)} managed by ${label(runs[0])}</p>`;
-    updateClock();
-    return;
-  }
-  seasonHeader();
-  if (page === "Overview")
-    $("content").innerHTML = `<div class="overview">${chart()}${results(true)}</div>`;
-  else if (page === "Matches") $("content").innerHTML = results(false);
-  else
-    $("content").innerHTML =
-      `<div class="row section-title"><h2>${page === "Table" ? "League standings" : "Club news"}</h2>${selectWeek()}</div>` +
-      columns(page === "Table" ? table : squad);
+  flush(120);
+  return html;
 }
-function openMatch(i, j = 0) {
-  if (!matchOpen) returnScroll = window.scrollY;
-  week = i;
-  game = j;
-  matchOpen = true;
-  minute = scenario ? at(weeks()[0].decisions[0]) : 90;
-  panel = scenario ? "Decisions" : "Highlights";
-  render();
-  window.scrollTo(0, 0);
-}
-function selectCase(i) {
-  scenario = data.cases[i];
-  runs = scenario.runs;
-  club = "FUL";
-  openMatch(0);
-}
-document.addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  const d = b.dataset;
-  if (b.id === "about") return about();
-  if (b.id === "back") {
-    matchOpen = false;
-    render();
-    window.scrollTo(0, returnScroll);
-    return;
-  }
-  if ("open" in d) return openMatch(+d.open);
-  if ("league" in d) return openMatch(week, 1);
-  if ("time" in d) {
-    minute = +d.time;
-    updateClock();
-    return;
-  }
-  if (d.page) {
-    page = d.page;
-    week = weeks().length - 1;
-  } else if (d.metric) metric = d.metric === "Position" ? "rank" : "pts";
-  else if (d.panel) {
-    panel = d.panel;
-    if (panel === "Decisions" && minute === 90) minute = at(weeks()[week].decisions[0]);
-  } else return;
-  render();
-});
-document.addEventListener("change", (e) => {
-  const el = e.target;
-  if (el.id === "case") return selectCase(+el.value);
-  if (el.id === "week") {
-    week = +el.value;
-    if (matchOpen) return openMatch(week);
-  } else if (el.id === "game") return openMatch(week, +el.value);
-  else if (el.id !== "compare") return;
-  render();
-});
-$("time").oninput = (e) => {
-  minute = +e.target.value;
-  updateClock();
+const fact = (name, text) => (text ? `<div><dt>${name}</dt><dd>${text}</dd></div>` : "");
+const plan = (p) => `${esc(p.formation)}, ${words.press[p.press]}, ${words.route[p.route]}`;
+const spots = {
+  GK: [50, 90], LB: [12, 70], LCB: [37, 73], RCB: [63, 73], RB: [88, 70],
+  LM: [12, 42], LCM: [32, 47], CDM: [50, 54], CAM: [50, 35], RCM: [68, 47], RM: [88, 42],
+  LW: [16, 20], LS: [36, 15], ST: [50, 13], RS: [64, 15], RW: [84, 20],
 };
+function pitch(players, fresh = new Set()) {
+  const rows = { G: 90, D: 71, M: 44, F: 16 };
+  const lines = {};
+  players.forEach((p) => p.slot || (lines[p.role] ||= []).push(p));
+  return `<div class="pitch">${players
+    .map((p) => {
+      const line = lines[p.role];
+      const [x, y] = spots[p.slot] || [(100 * (line.indexOf(p) + 1)) / (line.length + 1), rows[p.role]];
+      const fit = p.fit == null ? "" : Math.round(p.fit);
+      return `<div class="man ${fresh.has(String(p.id)) ? "moved" : fit !== "" && fit < 70 ? "tired" : ""}" style="left:${x}%;top:${y}%" title="${esc(p.name)}, ${fit}% fit"><b>${fit}</b><span>${esc(surname(p.name || String(p.id)))}</span></div>`;
+    })
+    .join("")}</div>`;
+}
+const span = ([from]) => (from <= 1 ? "kickoff" : from === 46 ? "half-time" : `${from - 1}′`);
+function situation(s) {
+  const o = s.d.observation;
+  const g = s.w.game;
+  if (!live(s.d)) {
+    const out = o.squad.filter((p) => p.out);
+    const rows = o.table || [];
+    const place = (code) => {
+      const r = rows.find((r) => r.club === code);
+      return r && r.p ? `${ordinal(r.rank)}, ${count(r.pts, "point")}` : "";
+    };
+    const last = o.recent?.at(-1);
+    return `<dl class="facts">
+    ${fact("Opponent", `${clubName(o.opponent)}, ${o.home ? "at home" : "away"}`)}
+    ${fact("What scouts expect", plan(o.scout))}
+    ${fact("League position", place(club) && `${clubName(club)} ${place(club)}<br>${clubName(o.opponent)} ${place(o.opponent)}`)}
+    ${fact("Last match", last && `${clubName(last[0])} ${last[2]}–${last[3]} ${clubName(last[1])}`)}
+    ${fact("Unavailable", out.length ? esc(list(out.map((p) => surname(p.name)))) : "Nobody")}
+    ${fact("Transfer budget", o.budget == null ? "" : `£${o.budget}m`)}
+    ${o.short_rest ? fact("Rest", "Short turnaround before the next match") : ""}</dl>`;
+  }
+  const [a, b] = o.score;
+  const why = { injury: "Injury", red: "Red card", late_goal: "Late goal" };
+  const extra = (o.reasons || []).filter((r) => why[r]).map((r) => why[r]);
+  const r = o.recent;
+  return `<dl class="facts">
+  ${fact("Score", `${a === b ? "Level" : a > b ? "Leading" : "Trailing"} ${a}–${b}${o.counts[0] < 11 || o.counts[1] < 11 ? `, ${o.counts.join(" players against ")}` : ""}`)}
+  ${fact("Why this stop", extra.join(", "))}
+  ${fact(`Since ${o.recent_minutes ? span(o.recent_minutes) : "the last decision"}`, r && `Shots ${r.us.shots}–${r.them.shots}<br>Expected goals ${r.us.xg.toFixed(2)}–${r.them.xg.toFixed(2)}`)}
+  ${fact(clubName(o.opponent.club || opponent(g)), plan(o.opponent))}
+  ${fact("Substitutions left", String(o.subs))}
+  ${fact("Injured now", (o.forced || []).length ? esc(list(o.forced.map((p) => surname(p.name)))) : "")}</dl>
+  ${pitch(o.xi)}<p class="key">Numbers show fitness in percent. <i style="background:#ffe3b8"></i>Under 70</p>`;
+}
+const asked = (q) => {
+  if (!q || typeof q !== "object") return "Sent an unclear notebook request";
+  if (q.op === "report") return q.week ? `Looked up the report from match ${esc(q.week)}` : `Looked up the last meeting with ${clubName(q.opponent)}`;
+  return (
+    {
+      reflect: "Asked to see the full-time report",
+      read: "Reread the notebook",
+      search: `Searched the notebook for “${esc(q.find)}”`,
+      append: "Added to the notebook",
+      write: "Rewrote the notebook",
+      replace: "Edited the notebook",
+      done: "Finished the review",
+    }[q.op] || "Sent an unclear notebook request"
+  );
+};
+// Pair each reply with what it did: a notebook request, a rejection or the final action.
+function thinking(s) {
+  const visit = s.visit;
+  const replies = visit?.replies || [];
+  const events = [...(visit?.events || [])];
+  const errors = s.review ? [] : [...s.d.errors];
+  const parts = [];
+  const thought = (text, did, bad) =>
+    parts.push(`<div class="thought ${bad ? "bad" : ""}">${text ? `<p>${esc(text)}</p>` : ""}${did ? `<p class="did">${did}</p>` : ""}</div>`);
+  const event = (e) => asked(e.request) + (e.result.error ? `, which failed: ${esc(e.result.error)}` : "");
+  const reject = (e) => `Answer rejected: ${esc(String(e.error).split("\n")[0])}`;
+  for (const r of replies) {
+    let answer;
+    try {
+      answer = JSON.parse(r.answer);
+    } catch {}
+    if (answer && typeof answer === "object" && "notebook" in answer && events.length) thought(r.reasoning, event(events.shift()));
+    else if (errors.length) thought(r.reasoning, reject(errors.shift()), true);
+    else if (r.reasoning) thought(r.reasoning, "");
+  }
+  // Runs without saved replies still show what was requested and rejected.
+  events.forEach((e) => thought("", event(e)));
+  errors.forEach((e) => thought("", reject(e), true));
+  const silent = !replies.some((r) => r.reasoning);
+  let missing = "";
+  if (!s.review && silent)
+    missing = replies.length ? "This model didn’t share its reasoning." : s.d.reason ? "" : "This run didn’t save the agent’s reasoning.";
+  return `<section><h2>Thinking</h2>
+  ${s.d?.reason ? `<p class="reason">${esc(s.d.reason)}</p>` : ""}
+  ${parts.join("")}
+  ${s.d?.note ? `<div class="thought"><p>${esc(s.d.note)}</p><p class="did">Note left for its next turn</p></div>` : ""}
+  ${missing ? `<p class="soft">${missing}</p>` : ""}</section>`;
+}
+// A line diff, using the longest common subsequence.
+function diff(a, b) {
+  const [x, y] = [a, b].map((t) => (t ? t.replace(/\n$/, "").split("\n") : []));
+  const size = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
+  for (let i = x.length - 1; i >= 0; i--)
+    for (let j = y.length - 1; j >= 0; j--) size[i][j] = x[i] === y[j] ? size[i + 1][j + 1] + 1 : Math.max(size[i + 1][j], size[i][j + 1]);
+  const out = [];
+  let [i, j] = [0, 0];
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) out.push(["", x[i++]]) && j++;
+    else if (i < x.length && (j === y.length || size[i + 1][j] >= size[i][j + 1])) out.push(["cut", x[i++]]);
+    else out.push(["add", y[j++]]);
+  }
+  return out;
+}
+function book(s) {
+  const [before, after] = [run.notebooks[s.visit.before], run.notebooks[s.visit.after]];
+  const state = s.edited ? "edited here" : after ? "not changed here" : "empty";
+  return `<section><h2>Notebook, ${state}</h2>${
+    before || after
+      ? `<div class="book scroll" tabindex="0">${diff(before, after)
+          .map(([kind, text]) => `<div class="${kind}">${esc(text)}</div>`)
+          .join("")}</div>`
+      : ""
+  }</section>`;
+}
+function change(s) {
+  const d = s.d;
+  const people = known(d);
+  const c = changed(d, s.before);
+  const name = (id) => esc(person(people, id).name);
+  const fit = (id) => {
+    const p = person(people, id);
+    return p.fit == null ? "" : ` <span class="soft">${Math.round(p.fit)}%</span>`;
+  };
+  const items = [];
+  if (c.sign) items.push(["Signing", `${name(c.sign)}, £${person(people, c.sign).fee}m`]);
+  for (const k of live(d) || c.old ? c.keys : Object.keys(tactics)) {
+    const [label, say] = tactics[k];
+    if (d.action[k] == null) continue;
+    items.push([label, `${say(d.action[k])}${c.old && c.old[k] != null ? ` <s>was ${say(c.old[k])[0].toLowerCase() + say(c.old[k]).slice(1)}</s>` : ""}`]);
+  }
+  for (const [off, on] of c.subs) items.push(["Substitution", `${name(on)}${fit(on)} on for ${name(off)}${fit(off)}`]);
+  if (c.moved) items.push(["Positions", Object.entries(d.action.slots).filter(([, id]) => id).map(([slot, id]) => `${esc(slot)} ${name(id)}`).join(", ")]);
+  const kept = live(d)
+    ? "Kept the same plan and players."
+    : `Same tactics as the last match: ${plan(d.action)}.`;
+  let lineup = "";
+  if (!live(d)) {
+    const slots = Object.fromEntries(Object.entries(d.slots || {}).map(([slot, id]) => [id, slot]));
+    const past = s.before && new Set(s.before.action.xi.map(String));
+    const fresh = new Set(past ? d.action.xi.map(String).filter((id) => !past.has(id)) : []);
+    lineup = `${pitch(d.action.xi.map((id) => ({ role: "M", ...person(people, id), id, slot: slots[id] })), fresh)}
+    <p class="key">Numbers show fitness in percent. <i style="background:var(--ink)"></i>${past ? `New to the lineup: ${fresh.size}` : ""}</p>`;
+    if (!past) lineup = lineup.replace('<i style="background:var(--ink)"></i>', "");
+  }
+  return {
+    text: `<section><h2>Change</h2>${items.length ? `<ul class="changes">${items.map(([k, v]) => `<li><span class="soft">${k}</span><span>${v}</span></li>`).join("")}</ul>` : `<p>${kept}</p>`}</section>`,
+    lineup,
+  };
+}
+function until(s) {
+  const g = s.w.game;
+  const from = at(s.d);
+  const next = s.w.steps[s.i + 1];
+  const to = next && !next.review ? at(next.d) : 120;
+  const within = (e) => e.minute > from && e.minute <= to;
+  const shots = [0, 1].map((t) => g.events.filter((e) => within(e) && e.kind === "shot" && e.team === t).length);
+  const mine = us(g);
+  const seen = moments(s.w).filter(within);
+  const final = to === 120;
+  return `<section><h2>${final ? "Until full time" : `Until the next decision, ${clock(to)}`}</h2>
+  <p>Shots ${shots[mine]}–${shots[1 - mine]}${seen.some((e) => e.goal) ? "" : ", no goals"}.${final ? ` Finished ${score(g)}.` : ""}</p>
+  ${seen.length ? `<ul class="then">${seen.map((e) => `<li><span class="soft num">${e.minute}′</span>${crest(e.code)}<span>${e.text}</span></li>`).join("")}</ul>` : ""}</section>`;
+}
+const raw = (name, value) =>
+  `<details><summary>${name}</summary><pre>${esc(typeof value === "string" ? value : JSON.stringify(value, null, 2))}</pre></details>`;
+function exact(s) {
+  const replies = s.visit?.replies || [];
+  const looked = (s.visit?.events || []).filter((e) => ["report", "read", "search"].includes(e.request?.op));
+  return `<section>${s.review ? "" : raw("Exact input", s.d.observation)}
+  ${replies.length ? raw("Raw answers", replies.map((r) => r.answer).join("\n\n")) : s.review ? "" : raw("Action", s.d.action)}
+  ${looked.length ? raw("What it looked up", looked.map((e) => e.result)) : ""}</section>`;
+}
+function walk(s) {
+  const all = data.cases ? s.w.steps : steps;
+  const i = all.indexOf(s);
+  const go = (n, text) => (all[n] ? `<a href="${data.cases ? "#case-" + (data.cases.indexOf(run) + 1) + "/" + (n + 1) : link(all[n])}">${text}</a>` : `<span>${text}</span>`);
+  return all.length > 1 ? `<div class="walk">${go(i - 1, "Previous")}${go(i + 1, "Next")}</div>` : "";
+}
+function detail(s) {
+  const heading = `<header><div><p class="soft">${s.review ? "Full time" : at(s.d) ? `${at(s.d)} minutes` : "Before kickoff"}</p><h1>${esc(s.title)}</h1></div>${walk(s)}</header>`;
+  let body;
+  if (s.review) body = `<div class="stack">${thinking(s)}${book(s)}${exact(s)}</div>`;
+  else {
+    const c = change(s);
+    const delegated = s.d.source === "adaptive" && run.manager !== "adaptive";
+    const why = run.rules
+      ? `<section><h2>Thinking</h2><p class="soft">None. ${manager()} follows fixed rules.</p></section>`
+      : delegated
+        ? '<section><h2>Thinking</h2><p class="soft">None. In this run the agent only decides before kickoff.</p></section>'
+        : thinking(s) + (s.visit ? book(s) : "");
+    body = `<div class="panes"><section><h2>Situation</h2>${situation(s)}</section>
+    <div class="stack">${why}${c.text}${c.lineup ? `<section><h2>Lineup</h2>${c.lineup}</section>` : ""}${until(s)}${exact(s)}</div></div>`;
+  }
+  return `<article class="detail">${heading}${body}<div class="foot">${walk(s)}</div></article>`;
+}
+function versus(g) {
+  return `<header class="versus"><div>${crest(g.home)}<span>${clubName(g.home)}</span></div><strong>${g.score.join("–")}</strong><div>${crest(g.away)}<span>${clubName(g.away)}</span></div></header>`;
+}
+function tracePage(w, i, bar) {
+  const open = w.steps[Math.min(Math.max(i, 0), w.steps.length - 1)];
+  const [before, after] = rail(w, open).split("<!--open-->");
+  // On a phone the open decision sits inside the list. On a wide screen it sits beside it.
+  const narrow = matchMedia("(max-width: 760px)").matches;
+  return `<nav class="bar">${bar}</nav>${versus(w.game)}<div class="trace">${
+    narrow
+      ? `<ol>${before}</ol>${detail(open)}<ol>${after}</ol>`
+      : `<ol class="steps">${before}${after}</ol>${detail(open)}`
+  }</div>`;
+}
+
+// Saved match situations
+
+function casesPage() {
+  const n = data.cases[0].summary.rows.length;
+  return `<h1>Three match situations</h1><p style="margin:10px 0 28px;max-width:620px">${manager()} makes one decision mid-match. Each match is then finished ${n} times with that decision and ${n} times without it.</p>
+  <div class="row case head"><span></span><span></span><span>Average points</span><span>With</span><span>Without</span></div>
+  <div class="rows">${data.cases
+    .map((c, i) => {
+      const [a, b] = c.summary.means.points;
+      return `<a class="row case" href="#case-${i + 1}/1"><span class="soft">${i + 1}</span>${crest("FUL")}<span>${cases[c.name]}</span><b class="num">${a.toFixed(2)}</b><span class="soft num">${b.toFixed(2)}</span></a>`;
+    })
+    .join("")}</div>`;
+}
+
+function render() {
+  const [, kind, number, step = 1] = location.hash.match(/^#(match|case)-(\d+)(?:\/(\d+))?$/) || [];
+  const k = number - 1;
+  let html;
+  if (data.cases) {
+    const c = kind && data.cases[k];
+    if (c) {
+      run = c;
+      index(c.weeks);
+      html = tracePage(c.weeks[0], step - 1, `<a href="#">← All situations</a><span class="soft">${cases[c.name]}. One of ${c.summary.rows.length} finishes.</span>`);
+    } else html = casesPage();
+  } else if (kind === "match" && run.weeks[k]) {
+    const go = (i, text) => (run.weeks[i] ? `<a href="#match-${i + 1}/1">${text}</a>` : "");
+    html = tracePage(
+      run.weeks[k],
+      step - 1,
+      `<a href="#season">← Season</a><span class="soft end">Match ${k + 1} of ${run.weeks.length}</span>${go(k - 1, 'Previous<span class="wide"> match</span>')}${go(k + 1, 'Next<span class="wide"> match</span>')}`,
+    );
+  } else html = seasonPage();
+  $("content").innerHTML = html;
+  const edit = document.querySelector(".book .add, .book .cut");
+  if (edit) edit.parentElement.scrollTop = edit.offsetTop - edit.parentElement.offsetTop - 60;
+}
+
+const isMatch = (hash) => /^#(match|case)-/.test(hash);
+let last = "";
+let seasonScroll = 0;
+addEventListener("hashchange", () => {
+  const [from, to] = [last, location.hash];
+  if (from === to) return; // two quick steps back can report the same place twice
+  last = to;
+  render();
+  $("content").focus({ preventScroll: true });
+  if (!isMatch(to)) scrollTo(0, isMatch(from) ? seasonScroll : 0);
+  else if (from.split("/")[0] !== to.split("/")[0]) scrollTo(0, 0);
+  else {
+    const open = document.querySelector(".step[aria-current]");
+    if (matchMedia("(max-width: 760px)").matches) open.scrollIntoView({ block: "start" });
+    else if (document.querySelector(".trace").getBoundingClientRect().top < 0) document.querySelector(".trace").scrollIntoView();
+  }
+});
+document.addEventListener("click", (e) => {
+  if (!isMatch(location.hash)) seasonScroll = scrollY;
+  const chip = e.target.closest("[data-only]");
+  if (!chip) return;
+  search.only = chip.dataset.only;
+  document.querySelectorAll("[data-only]").forEach((b) => b.setAttribute("aria-pressed", b === chip));
+  $("results").innerHTML = results();
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "search") return;
+  search.text = e.target.value;
+  $("results").innerHTML = results();
+});
+// The arrow keys step through decisions.
+document.addEventListener("keydown", (e) => {
+  if (!isMatch(location.hash) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest(".scroll, pre, input")) return;
+  const links = document.querySelector(".detail > header .walk")?.children;
+  const target = links && { ArrowLeft: links[0], ArrowRight: links[1] }[e.key];
+  if (target?.href) location.hash = target.hash;
+});
+matchMedia("(max-width: 760px)").addEventListener("change", render);
+
 async function init() {
   const bytes = Uint8Array.from(atob("__BUNDLE__"), (c) => c.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
   data = await new Response(stream).json();
-  if (data.cases) return selectCase(0);
-  runs = data.runs;
-  club = runs[0].settings.club;
-  week = weeks().length - 1;
+  for (const [code, svg] of Object.entries(data.crests)) data.crests[code] = "data:image/svg+xml," + encodeURIComponent(svg);
+  if (data.cases) {
+    for (const c of data.cases) Object.assign(c, { label: c.summary.manager, manager: c.summary.manager, rules: ["strongest", "adaptive"].includes(c.summary.manager) });
+    run = data.cases[0];
+    club = "FUL";
+  } else {
+    run = data.run;
+    club = run.settings.club;
+    index(run.weeks);
+  }
+  last = location.hash;
   render();
 }
 init().catch((e) => {
   console.error(e);
-  $("content").textContent =
-    "Could not open this replay. Use a current browser with gzip decompression support.";
+  $("content").textContent = "Could not open this replay. Use a current browser with gzip decompression support.";
 });
