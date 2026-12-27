@@ -11,7 +11,9 @@ from .football import require
 from .notebook import DOCUMENT, MAX_NOTE, POLICY, request
 from .numbers import PLAYER_IDS
 from .runner import ProviderFailure, encode, scripted
+from .trace import reply as reply_trace
 
+MAX_REASON = 400  # characters kept, not a reason to reject an answer
 TIMEOUT = 600  # seconds, long enough for models that reason before answering
 
 
@@ -19,7 +21,9 @@ def fake_client(body):
     state = json.loads(body["messages"][-1]["content"])
     response = encode(
         dict(
-            action=scripted(state["observation"]), note="Review fitness before kickoff."
+            action=scripted(state["observation"]),
+            reason="Keeps the strongest rested team on the pitch.",
+            note="Review fitness before kickoff.",
         )
     )
     return dict(
@@ -30,6 +34,7 @@ def fake_client(body):
 
 class Model:
     reply = REPLY
+    trace = None  # the runner sets this to keep each reply for review
 
     def __init__(self, model="offline", client=None, endpoint=None):
         self.client = client or (fake_client if model == "offline" else self.request)
@@ -66,6 +71,7 @@ class Model:
         self.notebook_results = []
         self.notebook_status = None
         self.note = ""
+        self.reason = ""
         self.usage = dict(calls=0, tokens=0, cost=None)
 
     def set_scenario(self, sc):
@@ -142,9 +148,15 @@ class Model:
             AttributeError,
         ) as exc:
             raise ProviderFailure(type(exc).__name__) from exc
+        self.keep(obs, data)
         return self.parse(raw)
 
+    def keep(self, obs, data):
+        if self.trace:
+            self.trace(obs, **reply_trace(data))
+
     def parse(self, raw):
+        self.reason = ""
         try:
             output = json.loads(raw)
             encode(output)
@@ -164,4 +176,6 @@ class Model:
         if not isinstance(note, str):
             raise InvalidReply("Expected a string note", raw)
         self.note = note[:MAX_NOTE]
+        reason = output.get("reason")
+        self.reason = reason[:MAX_REASON] if isinstance(reason, str) else ""
         return output["action"]

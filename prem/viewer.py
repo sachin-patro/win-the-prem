@@ -130,21 +130,10 @@ def data(root, index=1):
     return dict(runs=[season(root)])
 
 
-def render(root, index=1, output=None, crests=None):
-    """Pass a function that maps club codes to crest SVGs to show real crests."""
+def render(root, index=1, output=None):
     root = Path(root)
-    content = data(root, index)
-    seen = {
-        code
-        for run in content.get("runs") or content["cases"][0]["runs"]
-        for week in run["weeks"]
-        for game in week["games"]
-        for code in (game["home"], game["away"])
-    }
     bundle = dict(
-        **content,
-        clubs={c: v[0] for c, v in (CLUBS | CURRENT).items()},
-        crests=crests(sorted(seen)) if crests else {},
+        **data(root, index), clubs={c: v[0] for c, v in (CLUBS | CURRENT).items()}
     )
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     web = Path(__file__).with_name("web")
@@ -152,6 +141,7 @@ def render(root, index=1, output=None, crests=None):
         (web / "replay.html")
         .read_text()
         .replace("__STYLE__", (web / "replay.css").read_text())
+        .replace("__STADIUM__", (web / "stadium.svg").read_text())
         .replace("__SCRIPT__", (web / "replay.js").read_text())
     )
     path = Path(output) if output else root / "replay.html"

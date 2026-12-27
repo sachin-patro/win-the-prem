@@ -172,7 +172,9 @@ python3 -m prem evaluate --panel dev --root runs/panel
 
 Before the first call, `evaluate` lists every planned pair in `report.md` and
 `report.json`. Each started run has a separate folder with its manifest,
-decisions.jsonl, matches.jsonl and result.json. The report counts completion
+decisions.jsonl, matches.jsonl and result.json. Its trace.jsonl records when the
+run happened and every model reply, with any reasoning the provider returned.
+Nothing in it feeds a decision or a score. The report counts completion
 against the entire plan. If the second of three seasons stops early, the
 first season keeps its points difference, the second shows the failure and
 usage, and the third stays **not started**. Completion is **1/3** and the
@@ -361,17 +363,18 @@ python3 -m prem view runs/touchline
 python3 -m prem view runs/panel --pair 3 --output runs/third.html
 ```
 
-Open the printed path in a browser. The file works offline.
+Open the printed path in a browser. The file works offline. The overview
+shows one manager’s season. Click the chart or a result to open a match.
+Scores in the list put your club first. The scoreboard puts the home team
+first. Use **Compare managers** to see both runs side by side.
 
-The season page gives the result and the gap to the baseline coach, then lists
-every match. Open a match to follow its goals and the manager's decisions, or
-switch to the baseline coach's version. Lineups, what the manager saw and its
-exact answers are at the bottom of each match.
+- **Highlights** follows the match clock. Expand match stats or all events for more detail.
+- **Decisions** shows the manager’s choice and what followed. Open technical details to inspect the exact input and submitted action.
+- **Lineups** shows who was on the pitch at the selected minute.
+- **Table** and **Club** show standings, signings and injury news through the selected week.
 
-`view` downloads club crests from the Premier League the first time and keeps
-them in your user cache. They belong to the clubs and are not part of this
-repository. Use `--no-crests` to skip them. For a single season, pass its run
-folder directly. `--pair` is one-based.
+Open **Simulation details** for manager descriptions, run settings and model
+usage. For a single season, pass its run folder directly. `--pair` is one-based.
 Regenerate an older replay with `python3 -m prem view` to update its layout without replaying the season.
 
 ## Play through your ChatGPT subscription

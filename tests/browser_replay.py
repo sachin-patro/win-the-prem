@@ -23,24 +23,14 @@ def check(page, root):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(4000)
 
-    def open_replay(folder, name=""):
-        uri = render(root / folder).as_uri()
-        page.goto("about:blank")
-        page.goto(uri + "#" + name)
-        page.wait_for_selector("h1, .match")
-
-    def healthy():
-        assert not errors, errors
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    def open_replay(folder):
+        page.goto(render(root / folder).as_uri())
+        page.wait_for_selector("article")
 
     def click(name):
-        page.get_by_role("button", name=name, exact=True).click()
-        healthy()
-
-    def visit(name):
-        page.evaluate("name => { location.hash = name }", name)
-        page.wait_for_function("name => last === '#' + name", arg=name)
-        healthy()
+        page.get_by_role("button", name=name, exact=True).first.click()
+        assert not errors, errors
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     evaluate(
         root / "positions",
@@ -66,52 +56,65 @@ def check(page, root):
     for width in (390, 1200):
         page.set_viewport_size({"width": width, "height": 860})
         open_replay("paired")
-        healthy()
-        lead = page.locator(".lead").text_content()
-        assert f"{pair['runs'][0]['weeks'][-1]['row']['pts']} points" in lead
-        assert str(abs(pair["pair"]["delta"])) in lead
-        assert page.locator("a.row").count() == 38
-        visit("table")
-        points = page.locator(".row span:last-child").all_text_contents()
-        assert list(map(int, points)) == [
-            row["pts"] for row in pair["runs"][0]["result"]["table"]
-        ]
-        visit("matches")
-        page.locator("a.row").last.click()
-        page.wait_for_selector(".match")
-        week = [run["weeks"][-1] for run in pair["runs"]]
-        for i, name in enumerate(("Strongest XI", "Baseline coach")):
-            click(name)
-            score = "–".join(map(str, week[i]["games"][0]["score"]))
-            assert page.locator(".match strong").text_content() == score
-            answers = [
-                json.loads(text) for text in page.locator("pre").all_text_contents()
+        assert page.locator(".fixture").count() == 5
+        assert page.locator(".plot polyline").count() == 1
+        click("Points")
+        page.locator("#compare").check()
+        assert page.locator(".plot polyline").count() == 2
+        click("Table")
+        for i, run in enumerate(pair["runs"]):
+            cells = page.locator("article").nth(i).locator("td:last-child")
+            assert list(map(int, cells.all_text_contents())) == [
+                row["pts"] for row in run["result"]["table"]
             ]
-            assert [a["action"] for a in answers if "action" in a] == [
-                d["action"] for d in week[i]["decisions"]
-            ]
-        page.get_by_role("link", name="Previous").click()
-        page.wait_for_function("last === '#match-37'")
-        page.go_back()
-        page.wait_for_function("last === '#match-38'")
+        click("Overview")
+        page.locator(".point").last.click()
+        click("Decisions")
+        click("75′")
+        for i, run in enumerate(pair["runs"]):
+            raw = page.locator("article").nth(i).locator("pre").nth(1)
+            assert json.loads(raw.text_content())["action"] == next(
+                d["action"]
+                for d in run["weeks"][-1]["decisions"]
+                if d["observation"].get("minute") == 75
+            )
+        click("Lineups")
+        page.select_option("#game", "1")
+        assert not page.locator("[data-panel=Decisions]").count()
+        click("← Back to overview")
+        click("Club")
 
-        open_replay(recorded["run"], "match-1")
-        page.get_by_text("Every decision in full").click()
-        notebook = page.get_by_text("Notebook before this decision").first
-        notebook.click()
+        open_replay(recorded["run"])
+        page.locator(".point").first.click()
+        click("Decisions")
+        notebook = page.locator(".notebook")
+        notebook.locator("summary").click()
         assert (
-            "onerror" in page.locator("details[open] details[open] pre").text_content()
+            json.loads(notebook.locator("pre").first.text_content())["text"] == unsafe
         )
-        assert not page.locator("main img").count()
-        healthy()
+        assert not notebook.locator("img").count()
+        click("45′")
+        notebook.locator("summary").click()
+        assert json.loads(notebook.locator("pre").last.text_content())["text"] == unsafe
+        assert not notebook.locator("img").count()
 
         open_replay("positions")
-        assert "isn’t scored" in page.locator(".lead").text_content()
+        page.locator(".point").first.click()
+        click("Lineups")
+        click("Kickoff")
+        positions = page.locator(".pitch").first.locator("b").all_text_contents()
+        assert len(positions) == 11 and {"RB", "LB", "GK"}.issubset(positions), (
+            positions
+        )
+        click("Full time")
         open_replay("touchline")
-        assert page.locator("a.row").count() == 3
-        for i in (1, 2, 3):
-            visit(f"case-{i}")
-            click("No change")
+        page.locator("#compare").check()
+        for i in range(3):
+            page.select_option("#case", str(i))
+            click("Decisions")
+            click("Lineups")
+            click("Highlights")
+            click("Full time")
 
 
 if __name__ == "__main__":

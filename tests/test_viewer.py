@@ -5,9 +5,7 @@ import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
-from prem.crests import load
 from prem.league import Scenario
 from prem.runner import lines, read
 from prem.study import evaluate, touch_study
@@ -20,7 +18,7 @@ class ViewerTests(unittest.TestCase):
             root = Path(temp)
             report = evaluate(root, [Scenario()], "strongest")
             page = render(root).read_text()
-            for marker in ("__SCRIPT__", "__STYLE__", "__BUNDLE__"):
+            for marker in ("__SCRIPT__", "__STYLE__", "__STADIUM__", "__BUNDLE__"):
                 self.assertNotIn(marker, page)
             encoded = re.search(r'atob\(\s*["\x27]([a-zA-Z0-9+/=]+)', page)[1]
             payload = json.loads(gzip.decompress(base64.b64decode(encoded)))
@@ -53,18 +51,6 @@ class ViewerTests(unittest.TestCase):
                             for t in (0, 1)
                         ],
                     )
-
-    def test_crests_are_optional_and_cached(self):
-        svg = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
-        with TemporaryDirectory() as temp:
-            folder = Path(temp) / "crests"
-            with patch("prem.crests.urlopen", side_effect=OSError):
-                self.assertEqual(load(["CHE", "ARS"], folder), {})
-            with patch("prem.crests.urlopen") as fetch:
-                fetch.return_value.__enter__.return_value.read.return_value = svg
-                self.assertEqual(load(["CHE"], folder), {"CHE": svg.decode()})
-                self.assertEqual(load(["CHE"], folder), {"CHE": svg.decode()})
-                fetch.assert_called_once()
 
     def test_snapshot_view(self):
         with TemporaryDirectory() as temp:

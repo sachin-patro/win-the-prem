@@ -14,6 +14,8 @@ from .league import SHORT, League, Scenario, standings
 from .notebook import JOURNAL, LEGACY_POLICY, ON_DEMAND_POLICY, POLICY, Notebook, stamp
 from .numbers import PLAYER_IDS, SquadNumbers
 from .reference import REFERENCE
+from .trace import TRACE
+from .trace import write as write_trace
 
 
 def encode(obj):
@@ -267,6 +269,24 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                 numbers.observe(row["observation"])
     obs = league.observe()
     failure = failure_type = None
+    recover_tail(folder / TRACE)
+    write_trace(folder / TRACE, event="resumed" if resume else "started")
+
+    def trace(view, **reply):
+        # Reflection belongs to the match just finished, not the next decision.
+        reflection = view["phase"] == "full_time"
+        write_trace(
+            folder / TRACE,
+            event="reply",
+            decision=len(rows) + int(not reflection),
+            week=view["week"] if reflection else league.week,
+            phase=view["phase"],
+            minute=90 if reflection else view.get("minute", 0),
+            **reply,
+        )
+
+    if hasattr(controller, "trace"):
+        controller.trace = trace
 
     def checkpoint(errors):
         save(
@@ -325,6 +345,7 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
                     attempts=len(rejected) + 1 if policy is not None else 0,
                     first_attempt_valid=not rejected if policy is not None else None,
                     source=manager if policy is not None else "adaptive",
+                    reason=getattr(controller, "reason", "") if policy else "",
                     note=getattr(controller, "note", ""),
                     usage=getattr(controller, "usage", {}).copy(),
                 )
@@ -357,4 +378,5 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     usage.update(getattr(controller, "usage", {}))
     result = summary(league, info, rows, usage, failure, failure_type, rejected)
     save(folder / "result.json", result)
+    write_trace(folder / TRACE, event="finished" if league.done else "stopped")
     return result

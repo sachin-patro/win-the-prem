@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from prem.codex import Codex, schema
 from prem.league import Scenario
-from prem.runner import ProviderFailure, run, scripted
+from prem.runner import ProviderFailure, lines, run, scripted
 
 
 class CodexTests(unittest.TestCase):
@@ -85,6 +85,9 @@ class CodexTests(unittest.TestCase):
             message = json.dumps(packet)
             events = [
                 dict(
+                    type="item.completed", item=dict(type="reasoning", text="Rotate.")
+                ),
+                dict(
                     type="item.completed", item=dict(type="agent_message", text=message)
                 ),
                 dict(
@@ -105,6 +108,10 @@ class CodexTests(unittest.TestCase):
                 Scenario(preset="smoke"), "codex", Codex("example-model"), root
             )
             self.assertTrue(result["complete"])
+            kept = lines(Path(root) / result["run"] / "trace.jsonl")
+            self.assertEqual(
+                {e["reasoning"] for e in kept if e["event"] == "reply"}, {"Rotate."}
+            )
             self.assertEqual(result["invalid"], 0)
             self.assertEqual(result["calls"], result["decisions"] + 5)
             self.assertEqual(result["tokens"], 80 * result["calls"])
