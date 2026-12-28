@@ -10,7 +10,7 @@ from . import VERSION
 from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .decisions import scripted as scripted
 from .football import hold, opening, require
-from .league import SHORT, League, Scenario, standings
+from .league import SHOP, SHORT, League, Scenario, standings
 from .notebook import JOURNAL, LEGACY_POLICY, ON_DEMAND_POLICY, POLICY, Notebook, stamp
 from .numbers import PLAYER_IDS, SquadNumbers
 from .reference import REFERENCE
@@ -39,6 +39,8 @@ def lines(path):
 
 
 def strongest(obs, error):
+    if obs["phase"] == "window":
+        return dict(week=obs["week"], enter=False)
     return opening(obs, strongest=True) if obs["phase"] == "prematch" else hold(obs)
 
 
@@ -69,6 +71,8 @@ def manifest(
 
 
 def commit(league, obs, action):
+    if obs["phase"] == "window":
+        return league.submit_window(action)
     if obs["phase"] == "prematch":
         return league.submit_matchweek(action)
     return league.submit_touchline_action(action)
@@ -88,7 +92,9 @@ def recover_tail(path):
 def replay(folder, verify=True, *, notebook=None):
     folder = Path(folder)
     info = read(folder / "manifest.json")
-    sc = Scenario(calendar=info["calendar"], **info["settings"])
+    sc = Scenario(
+        calendar=info["calendar"], market=info.get("market", SHOP), **info["settings"]
+    )
     legacy = "observation_protocol" not in info
     require(
         info["attempts"] in (2, MAX_ATTEMPTS)

@@ -7,7 +7,7 @@ from pathlib import Path
 from statistics import mean
 
 from . import match
-from .brief import BRIEF, SHORT_REPLY, model_prompt, references
+from .brief import SHORT_REPLY, model_prompt, references, template
 from .decisions import MAX_ATTEMPTS
 from .football import hold, opening, require, touchline
 from .league import DEVELOPMENT, PANEL, League, Scenario
@@ -143,7 +143,7 @@ def protocol():
         max_note=metadata["max_note"],
         max_tokens=800,
         prompt_template_sha256=sha256(
-            model_prompt(BRIEF, references(), SHORT_REPLY).encode()
+            model_prompt(template(), references(), SHORT_REPLY).encode()
         ).hexdigest(),
     )
 

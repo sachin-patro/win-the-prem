@@ -9,6 +9,8 @@ from .football import Invalid, require
 
 MAX_NOTE = 400
 CONTEXT_CHARS = 24576
+# A transfer window asks whether to enter, then allows up to three rounds.
+WINDOW_STOPS = 4
 DOCUMENT = "manager-notebook.md"
 JOURNAL = "notebook.jsonl"
 
@@ -177,6 +179,16 @@ class Notebook:
             self.budget = (
                 policy[key] * self.weeks // 38 if scenario else policy["snapshot_calls"]
             )
+        # Each window decision gets the same calls as any other stop.
+        self.windows = scenario.windows if scenario else ()
+        if self.windows:
+            self.budget += (
+                len(self.windows)
+                * WINDOW_STOPS
+                * self.budget
+                // self.weeks
+                // self.stops
+            )
         self.folder = folder
         self.text = ""
         self.version = 0
@@ -256,10 +268,14 @@ class Notebook:
         completed = rows[: where["decision"] - int(not reflection)]
         spent = len(self.events) + sum(row["attempts"] for row in completed)
         future = (self.weeks - where["week"]) * self.stops
+        future += WINDOW_STOPS * sum(w > where["week"] for w in self.windows)
         if not reflection:
             # Reserve all attempts here, including any rejections so far.
-            played = sum(row["week"] == where["week"] for row in completed)
-            future += self.stops - played
+            this_week = [row for row in completed if row["week"] == where["week"]]
+            trades = sum(row["observation"]["phase"] == "window" for row in this_week)
+            future += self.stops - (len(this_week) - trades)
+            if where["phase"] == "window":
+                future += WINDOW_STOPS - trades
         return self.budget - spent - future * MAX_ATTEMPTS
 
     def status(self, events, where, rows):

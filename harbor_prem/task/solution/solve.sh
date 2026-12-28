@@ -7,7 +7,9 @@ from play import play
 turn = play()
 while not turn["done"]:
     obs = turn["observation"]
-    if obs["phase"] == "prematch":
+    if obs["phase"] == "window":
+        action = dict(week=obs["week"], enter=False)
+    elif obs["phase"] == "prematch":
         pool = sorted((p for p in obs["squad"] if not p["out"]),
                       key=lambda p: -p["rating"])
         for shape in ("4-4-2", "4-3-3", "4-5-1"):

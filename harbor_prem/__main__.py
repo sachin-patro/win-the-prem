@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from tempfile import mkdtemp
 
-from prem.brief import DOCS, NOTEBOOK_RULES, REFERENCES, assignment
+from prem.brief import NOTEBOOK_RULES, REFERENCES, assignment, guide
 from prem.football import Invalid
 from prem.league import PRESETS, Scenario
 from prem.openrouter import add_options, options
@@ -28,7 +28,7 @@ def build(root, scenario, label):
         .replace("{{notebook}}", NOTEBOOK_RULES)
     )
     for name in REFERENCES:
-        shutil.copy(DOCS / name, task / "environment")
+        (task / "environment" / name).write_text(guide(name, scenario.market))
     for dest, main in (("environment", "episode.py"), ("tests", "verify.py")):
         folder = task / dest
         shutil.copytree(
