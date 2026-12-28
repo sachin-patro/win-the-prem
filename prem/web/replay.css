@@ -138,6 +138,7 @@ article.quiet h2 { color: var(--soft); font-weight: 500; }
 .changes { margin-top: 12px; padding: 10px 16px; border-left: 3px solid var(--club); background: var(--tint); }
 .changes li { display: block; padding: 2px 0; border: 0; }
 .changes b { font-weight: 600; }
+.changes + p { margin-top: 12px; }
 blockquote { margin: 12px 0 0; padding: 10px 16px; border-left: 3px solid #e3c35c; background: #fff9e8; }
 blockquote b { display: block; font-size: 13px; font-weight: 400; color: var(--soft); }
 article > .bad { margin-top: 12px; }
