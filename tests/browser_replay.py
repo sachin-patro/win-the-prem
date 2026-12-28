@@ -68,12 +68,12 @@ def check(page, root):
 
         # A scored season: the score, both points lines and every match.
         open_replay("paired")
-        gap = weeks[-1]["row"]["pts"] - scored["baseline"][-1]["pts"]
-        shown = page.locator(".score").text_content().replace("−", "-")
-        assert int(shown) == gap
+        mine, base = weeks[-1]["row"]["pts"], scored["baseline"][-1]["pts"]
+        assert page.locator(".points b").text_content() == str(mine)
+        assert f"who got {base} " in page.locator(".versus-base").text_content()
         assert page.locator(".chart polyline").count() == 2
-        assert page.locator("a.row").count() == len(weeks) == 38
-        page.locator("a.row").nth(37).click()
+        assert page.locator("a.open").count() == len(weeks) == 38
+        page.locator("a.open").nth(37).click()
         page.wait_for_selector(".step")
         assert page.url.endswith("#match-38/1")
         assert page.locator(".step").count() == len(weeks[-1]["decisions"])
@@ -81,7 +81,7 @@ def check(page, root):
         assert page.url.endswith("#match-38/2")
         page.go_back()
         page.go_back()
-        page.wait_for_selector("a.row")
+        page.wait_for_selector("a.open")
         assert page.evaluate("scrollY") > 0, "Back should return to the same match row"
 
         # Next continues into the following match.
@@ -91,15 +91,10 @@ def check(page, root):
         page.keyboard.press("ArrowLeft")
         page.wait_for_url("**#match-1/*")
 
-        # What the agent wrote is searchable, and shown as text.
+        # What the agent wrote is shown as text.
         open_replay(agent)
-        page.fill("#search", "full reasoning")
-        assert page.locator("a.hit mark").first.text_content() == "Full reasoning"
-        page.fill("#search", "no such words")
-        assert page.locator(".empty").count() == 1
-        page.fill("#search", "")
         page.get_by_role("button", name="Rejected answers").click()
-        page.locator("a.hit").first.click()
+        page.locator("a.open").first.click()
         page.wait_for_selector(".detail")
         text = page.locator(".detail").text_content()
         for words in ("Short reason", "Full reasoning", "Notebook", "Answer rejected"):

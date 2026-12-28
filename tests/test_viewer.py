@@ -21,7 +21,7 @@ class ViewerTests(unittest.TestCase):
             root = Path(temp)
             report = evaluate(root, [Scenario()], "strongest")
             page = render(root).read_text()
-            for marker in ("__SCRIPT__", "__STYLE__", "__BUNDLE__"):
+            for marker in ("__SCRIPT__", "__STYLE__", "__BUNDLE__", "__FONT"):
                 self.assertNotIn(marker, page)
             encoded = re.search(r'atob\(\s*["\x27]([a-zA-Z0-9+/=]+)', page)[1]
             payload = json.loads(gzip.decompress(base64.b64decode(encoded)))

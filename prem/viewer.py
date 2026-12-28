@@ -14,6 +14,8 @@ from .runner import encode, lines, read
 from .scenarios import SIGNALS, friendly, load
 from .trace import TRACE
 
+# The page works offline, so it carries its heading font.
+FONTS = dict(__FONT__="archivo.woff2", __FONT_EXT__="archivo-ext.woff2")
 RULES = ("strongest", "adaptive", "hold")
 
 
@@ -201,10 +203,14 @@ def render(root, index=1, output=None, crests=None):
     bundle["crests"] = crests(codes) if crests else {}
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     web = Path(__file__).with_name("web")
+    style = (web / "replay.css").read_text()
+    for name, file in FONTS.items():
+        font = base64.b64encode((web / file).read_bytes()).decode()
+        style = style.replace(name, font)
     template = (
         (web / "replay.html")
         .read_text()
-        .replace("__STYLE__", (web / "replay.css").read_text())
+        .replace("__STYLE__", style)
         .replace("__SCRIPT__", (web / "replay.js").read_text())
     )
     path = Path(output) if output else root / "replay.html"

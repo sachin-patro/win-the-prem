@@ -31,7 +31,14 @@ const tactics = {
 };
 
 let data, run, club;
-let search = { text: "", only: "all" };
+let shown = "all"; // the match filter in use
+
+// Dark enough for white text.
+const colors = {
+  ARS: "#c8102e", AVL: "#670e36", BHA: "#0057b8", BOU: "#b50e12", BRE: "#c8102e", CHE: "#034694", COV: "#0b6fa4", CRY: "#1b458f",
+  EVE: "#003399", FUL: "#1d1d1f", HUL: "#a85400", IPS: "#1f3f94", LEE: "#1d428a", LEI: "#003090", LIV: "#b5121b", MCI: "#1a699f",
+  MUN: "#b81420", NEW: "#241f20", NFO: "#c00d1e", SOU: "#c4161f", SUN: "#c8142b", TOT: "#132257", WHU: "#7a263a", WOL: "#231f20",
+};
 
 const clubName = (code) => esc(data.clubs[code] || code);
 const crest = (code) =>
@@ -102,132 +109,133 @@ function index(weeks) {
   });
 }
 const link = (s) => `#match-${s.k + 1}/${s.i + 1}`;
-const written = (s) =>
-  [
-    s.d?.reason,
-    ...(s.visit?.replies || []).map((r) => r.reasoning),
-    s.d?.note,
-    ...(s.visit?.events || []).map((e) => e.request?.text),
-  ].filter((t) => typeof t === "string" && t);
-
 // Season
 
 const filters = {
-  all: ["All matches", () => true],
-  changed: ["Changed the plan", (s) => s.changed],
-  rejected: ["Rejected answers", (s) => s.rejected],
-  edited: ["Notebook edits", (s) => s.edited],
+  all: ["All", () => true],
+  lost: ["Lost", (w) => letter(w.game) === "L"],
+  rejected: ["Rejected answers", (w) => w.steps.some((s) => s.rejected)],
+  edited: ["Notebook edits", (w) => w.steps.some((s) => s.edited)],
 };
-function health() {
-  const r = run.result;
-  const models = [...new Set(steps.flatMap((s) => (s.visit?.replies || []).map((x) => x.model)).filter(Boolean))];
-  const facts = [
-    [run.rules ? "Manager" : "Model", manager()],
-    models.length && models.join() !== run.label && ["Answered by", esc(models.join(", "))],
-    run.started && ["Run on", new Date(run.started).toLocaleDateString("en-US", { dateStyle: "medium" })],
-    ["Decisions", r.decisions],
-    !run.rules && ["Rejected answers", r.invalid ?? 0],
-    !run.rules && r.calls != null && ["Model calls", r.calls],
-    !run.rules && ["Cost", r.cost == null ? "Not reported" : "$" + r.cost.toFixed(2)],
-    ["Setup", `${run.settings.roster === "2026-27" ? "2026/27 squads" : "Simulated players"}, seed ${run.settings.seed}`],
-  ];
-  return `<dl class="facts">${facts
-    .filter(Boolean)
-    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
-    .join("")}</dl>`;
-}
-function result() {
-  const row = run.weeks.at(-1).row;
-  const place = `${ordinal(row.rank)} with ${count(row.pts, "point")}`;
-  if (!data.baseline) return `<h2>Result</h2><p class="score">${row.pts}</p><p>Finished ${place}. There is no baseline season to compare it with.</p>`;
-  const base = data.baseline.at(-1);
-  const gap = row.pts - base.pts;
-  const scored = data.pair.delta != null;
-  const compare = `Finished ${place}. The baseline manager got ${base.pts}.`;
-  const average = data.n > 1 && data.mean != null ? ` Average over ${data.n} seasons: ${signed(data.mean)}.` : "";
-  return `<h2>${scored ? "Score" : "Not scored"}</h2><p class="score">${signed(gap)}</p><p>${compare}${average}</p>
-  ${scored ? "" : `<p class="soft">${esc(data.pair.exclusion || "Only full 38-match seasons count.")}</p>`}`;
-}
-function chart() {
-  const n = run.weeks.length;
-  if (n < 3) return "";
-  const series = [run.weeks.map((w) => w.row.pts), ...(data.baseline ? [data.baseline.map((r) => r.pts)] : [])];
-  const step = Math.max(...series.flat()) > 60 ? 25 : 10;
-  const max = Math.ceil(Math.max(...series.flat(), step) / step) * step;
-  const x = (i) => (100 * i) / (n - 1);
-  const y = (v) => 100 - (100 * v) / max;
-  const line = (points, i) =>
-    `<polyline points="${points.map((v, j) => `${x(j)},${y(v)}`).join(" ")}" fill="none" stroke="${i ? "#8b94a1" : "#2456d6"}" stroke-width="2" ${i ? 'stroke-dasharray="5 4"' : ""} stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-  const ticks = [0, 1, 2, 3, 4].map((q) => Math.round((q * (n - 1)) / 4));
-  return `<section><h2>Points after each match</h2>
-  <div class="legend"><span><i></i>${manager()}</span>${data.baseline ? '<span><i class="base"></i>Baseline manager</span>' : ""}</div>
-  <div class="chart">
-  ${Array.from({ length: max / step + 1 }, (_, i) => `<div class="grid" style="top:${y(i * step)}%"><span>${i * step}</span></div>`).join("")}
-  ${[...new Set(ticks)].map((i) => `<span class="tick" style="left:${x(i)}%">${i ? i + 1 : "Match 1"}</span>`).join("")}
-  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${series.map(line).reverse().join("")}</svg>
-  ${run.weeks
-    .map((w, i) => {
-      const g = w.game;
-      const base = data.baseline?.[i].pts;
-      return `<a href="#match-${i + 1}/1" tabindex="-1" style="left:${x(i)}%;width:${100 / (n - 1)}%" aria-label="Match ${i + 1}"><span class="tip ${x(i) < 35 ? "left" : x(i) > 65 ? "right" : ""}">Match ${i + 1}, ${clubName(opponent(g))} ${score(g)}<br>${manager()} ${w.row.pts}${base == null ? "" : `<br>Baseline manager ${base}`}</span></a>`;
-    })
-    .join("")}</div></section>`;
-}
 // Season rows name only the opponent, so the managed club's goals come first.
 const score = (g) => (us(g) ? [...g.score].reverse() : g.score).join("–");
 const letter = (g) => {
   const gap = g.score[us(g)] - g.score[1 - us(g)];
   return gap > 0 ? "W" : gap < 0 ? "L" : "D";
 };
-function matches() {
-  return `<div class="row head"><span></span><span></span><span>Match</span><span>Result</span><span>Changes</span><span>Rejected</span></div>
-  <div class="rows">${run.weeks
-    .map((w, k) => {
+const stat = (value, name) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
+const comparison = () => {
+  if (!data.baseline) return "";
+  const base = data.baseline.at(-1).pts;
+  const gap = run.weeks.at(-1).row.pts - base;
+  const size = count(Math.abs(gap), "point");
+  return `${gap ? `${size} ${gap > 0 ? "more" : "fewer"} than` : "Level with"} the baseline manager, who got ${base} with the same club and fixtures.`;
+};
+function seasonHero() {
+  const row = run.weeks.at(-1).row;
+  return `<header class="hero"><div class="wrap">
+  <div class="club">${crest(club)}<div><h1>${clubName(club)}</h1><p>Managed by ${manager()} for ${run.weeks.length === 1 ? "one simulated match" : `${run.weeks.length} simulated matches`}</p></div></div>
+  <div class="totals"><div class="points"><b>${row.pts}</b><span>${row.pts === 1 ? "point" : "points"}</span></div>
+  <dl>${stat(ordinal(row.rank), "Position")}${stat(row.w, "Won")}${stat(row.d, "Drawn")}${stat(row.l, "Lost")}${stat(signed(row.gd), "Goal difference")}</dl></div>
+  ${data.baseline ? `<p class="versus-base">${comparison()}</p>` : ""}</div></header>`;
+}
+function health() {
+  const r = run.result;
+  // Replies name the exact model version that answered.
+  const models = [...new Set(steps.flatMap((s) => (s.visit?.replies || []).map((x) => x.model)).filter(Boolean))];
+  const scored = data.pair?.delta != null;
+  const facts = [
+    data.baseline && ["Benchmark score", scored ? signed(data.pair.delta) : "Not scored"],
+    data.n > 1 && data.mean != null && [`Average of ${data.n} seasons`, signed(data.mean)],
+    !run.rules && ["Model", esc(models.join(", ") || run.label)],
+    run.started && ["Run on", new Date(run.started).toLocaleDateString("en-US", { dateStyle: "medium" })],
+    ["Decisions", r.decisions],
+    !run.rules && ["Rejected answers", r.invalid ?? 0],
+    !run.rules && r.calls != null && ["Model calls", r.calls],
+    !run.rules && ["Cost", r.cost == null ? "Not reported" : "$" + r.cost.toFixed(2)],
+    ["Players", run.settings.roster === "2026-27" ? "2026/27 squads" : "Simulated"],
+    ["Seed", run.settings.seed],
+  ];
+  const note = !data.baseline
+    ? ""
+    : scored
+      ? "The benchmark score is points minus the baseline manager’s points."
+      : esc(data.pair.exclusion || "Only full 38-match seasons are scored.");
+  return `<section class="run"><h2>About this run</h2><dl class="facts">${facts
+    .filter(Boolean)
+    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
+    .join("")}</dl>${note ? `<p class="key">${note}</p>` : ""}</section>`;
+}
+function chart() {
+  const n = run.weeks.length;
+  if (n < 3) return "";
+  const mine = run.weeks.map((w) => w.row.pts);
+  const base = data.baseline?.map((r) => r.pts);
+  const top = Math.max(...mine, ...(base || []), 10);
+  const step = top > 60 ? 25 : 10;
+  const max = Math.ceil(top / step) * step;
+  const x = (i) => (100 * i) / (n - 1);
+  const y = (v) => 100 - (100 * v) / max;
+  const path = (points) => points.map((v, j) => `${x(j)},${y(v)}`).join(" ");
+  const line = (points, style) => `<polyline points="${path(points)}" fill="none" ${style} stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  const ticks = [0, 1, 2, 3, 4].map((q) => Math.round((q * (n - 1)) / 4));
+  return `<section><h2>Points after each match</h2>
+  <div class="legend"><span><i></i>${manager()}</span>${base ? '<span><i class="base"></i>Baseline manager</span>' : ""}</div>
+  <div class="chart">
+  ${Array.from({ length: max / step + 1 }, (_, i) => `<div class="grid" style="top:${y(i * step)}%"><span>${i * step}</span></div>`).join("")}
+  ${[...new Set(ticks)].map((i) => `<span class="tick" style="left:${x(i)}%">${i ? i + 1 : "Match 1"}</span>`).join("")}
+  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,100 ${path(mine)} 100,100" fill="var(--club)" opacity=".07"/>
+  ${base ? line(base, 'stroke="#8b94a1" stroke-width="2" stroke-dasharray="5 4"') : ""}${line(mine, 'stroke="var(--club)" stroke-width="2.5"')}</svg>
+  ${run.weeks
+    .map((w, i) => {
       const g = w.game;
-      const changes = w.steps.filter((s) => s.changed && live(s.d)).length;
-      const rejected = w.steps.reduce((sum, s) => sum + s.rejected, 0);
-      return `<a class="row" href="#match-${k + 1}/1"><span class="soft num">${k + 1}</span>${crest(opponent(g))}
-      <span>${clubName(opponent(g))}${us(g) ? ' <span class="soft">away</span>' : ""}</span>
-      <span class="result num"><span class="soft">${letter(g)}</span><b>${score(g)}</b></span>
-      <span class="${changes ? "" : "soft"}">${changes ? count(changes, "change") : "None"}</span><span>${rejected || ""}</span></a>`;
+      return `<a href="#match-${i + 1}/1" tabindex="-1" style="left:${x(i)}%;width:${100 / (n - 1)}%" aria-label="Match ${i + 1}"><span class="tip ${x(i) < 35 ? "left" : x(i) > 65 ? "right" : ""}">Match ${i + 1}, ${clubName(opponent(g))} ${score(g)}<br>${manager()} ${w.row.pts}${base ? `<br>Baseline manager ${base[i]}` : ""}</span></a>`;
+    })
+    .join("")}</div></section>`;
+}
+// One mark per decision, placed at its minute. The match page uses the same marks.
+const mark = (s) => `<i class="mark ${s.rejected ? "rejected" : s.changed ? "changed" : ""} ${s.edited ? "edited" : ""}"></i>`;
+function strip(w) {
+  return `<div class="strip">${w.steps
+    .filter((s) => !s.review || s.edited)
+    .map((s) => {
+      const left = s.review ? 100 : at(s.d);
+      const when = s.review ? "Full time" : at(s.d) ? clock(at(s.d)) : "Kickoff";
+      const text = [`${when}: ${esc(s.title)}`, badge(s)].filter(Boolean).join("<br>");
+      return `<a href="${link(s)}" tabindex="-1" style="left:${left}%" aria-label="${when}, ${esc(s.title)}">${mark(s)}<span class="tip ${left > 50 ? "right" : "left"}">${text}</span></a>`;
     })
     .join("")}</div>`;
 }
-function excerpt(text, term) {
-  const i = text.toLowerCase().indexOf(term);
-  const from = i < 60 ? 0 : text.lastIndexOf(" ", i - 50) + 1;
-  const to = i + term.length + 110;
-  return `${from ? "…" : ""}${esc(text.slice(from, i))}<mark>${esc(text.slice(i, i + term.length))}</mark>${esc(text.slice(i + term.length, to))}${to < text.length ? "…" : ""}`;
+function matches() {
+  return run.weeks
+    .map((w, k) => {
+      if (!filters[shown][1](w)) return "";
+      const g = w.game;
+      const result = letter(g);
+      return `<div class="row"><span class="soft num">${k + 1}</span>${crest(opponent(g))}
+      <a class="open" href="#match-${k + 1}/1">${clubName(opponent(g))} <span class="soft">${us(g) ? "away" : "home"}</span></a>
+      <span class="result num"><b>${score(g)}</b><i class="${result}">${result}</i></span>${strip(w)}
+      <span class="soft num table">${ordinal(w.row.rank)}, ${w.row.pts} pts</span></div>`;
+    })
+    .join("");
 }
-function hits() {
-  const term = search.text.trim().toLowerCase();
-  const found = steps.filter(filters[search.only][1]).flatMap((s) => {
-    if (!term) return [[s, s.d?.reason ? esc(s.d.reason) : ""]];
-    const text = written(s).find((t) => t.toLowerCase().includes(term));
-    return text ? [[s, excerpt(text, term)]] : [];
-  });
-  if (!found.length) return '<p class="empty">No decisions match.</p>';
-  return `<p class="soft" style="padding:0 0 10px">${count(found.length, "decision")}</p><div class="rows">${found
-    .map(
-      ([s, text]) => `<a class="hit" href="${link(s)}">${crest(opponent(s.w.game))}<span><b>${esc(s.title)}</b>
-    <span class="soft">Match ${s.k + 1}, ${clubName(opponent(s.w.game))}, ${s.review ? "full time" : at(s.d) ? clock(at(s.d)) : "kickoff"}</span></span>${text ? `<p>${text}</p>` : ""}</a>`,
-    )
-    .join("")}</div>`;
-}
-const results = () => (search.text.trim() || search.only !== "all" ? hits() : matches());
 function seasonPage() {
   const chips = Object.entries(filters)
     .map(([key, [name, test]]) => {
-      const n = steps.filter(test).length;
-      if (!n) return "";
-      return `<button class="chip" data-only="${key}" aria-pressed="${search.only === key}">${name}${key === "all" ? "" : " " + n}</button>`;
+      const n = run.weeks.filter(test).length;
+      return n ? `<button data-show="${key}" aria-pressed="${shown === key}">${name} <span>${n}</span></button>` : "";
     })
     .join("");
-  return `<header class="club">${crest(club)}<div><h1>${clubName(club)}</h1><p class="soft">Managed by ${manager()} for ${run.weeks.length === 1 ? "one simulated match" : `${run.weeks.length} simulated matches`}</p></div></header>
+  const any = (test) => steps.some(test);
+  return `${seasonHero()}<div class="wrap">
   ${run.manager === "fake" ? '<p class="notice">This is a test run. Its thinking was written by fixed rules, not by an AI model.</p>' : ""}
-  <div class="top"><section>${result()}${health()}</section>${chart()}</div>
-  <div class="find">${steps.some((s) => written(s).length) ? `<input type="search" id="search" placeholder="Search what the agent wrote" aria-label="Search what the agent wrote" value="${esc(search.text)}">` : ""}${chips}</div>
-  <div id="results">${results()}</div>`;
+  <div class="top">${chart()}${health()}</div>
+  <section class="matches"><header><div><h2>Matches</h2><p class="soft">Each mark is a decision, placed at the minute it was made. Open a match to see the thinking behind it.</p></div>
+  ${run.weeks.length > 1 ? `<div class="chips">${chips}</div>` : ""}</header>
+  <p class="marks"><span><i class="mark changed"></i>Changed the plan</span><span><i class="mark"></i>Kept the plan</span>
+  ${any((s) => s.rejected) ? '<span><i class="mark rejected"></i>Had an answer rejected</span>' : ""}${any((s) => s.edited) ? '<span><i class="mark edited"></i>Edited the notebook</span>' : ""}</p>
+  <div class="row head"><span></span><span></span><span>Opponent</span><span>Result</span><span class="axis"><span>Kickoff</span><span>Half-time</span><span>Full time</span></span><span class="table">Table after</span></div>
+  <div id="matches">${matches()}</div></section></div>`;
 }
 
 // Match
@@ -240,10 +248,10 @@ function moments(w) {
     const who = e.player && anyone(g, e.player);
     if (e.outcome === "goal") {
       goals[e.team]++;
-      return [{ minute: e.minute, code, goal: true, text: `${who}, ${goals.join("–")}` }];
+      return [{ minute: e.minute, code, kind: "goal", scorer: who, team: e.team, goal: true, text: `${who}, ${goals.join("–")}` }];
     }
-    if (e.kind === "red") return [{ minute: e.minute, code, text: `${who} sent off${e.second ? " (second yellow)" : ""}` }];
-    if (e.kind === "yellow") return [{ minute: e.minute, code, text: `${who} booked` }];
+    if (e.kind === "red") return [{ minute: e.minute, code, kind: "red", text: `${who} sent off${e.second ? " (second yellow)" : ""}` }];
+    if (e.kind === "yellow") return [{ minute: e.minute, code, kind: "yellow", text: `${who} booked` }];
     if (e.kind === "injury") return [{ minute: e.minute, code, text: `${who} injured` }];
     if (e.kind === "emergency") {
       const on = (e.subs || []).map(([off, sub]) => `${anyone(g, sub)} on for ${anyone(g, off)}`);
@@ -260,13 +268,13 @@ function rail(w, open) {
   const flush = (minute) => {
     while (all.length && all[0].minute <= minute) {
       const e = all.shift();
-      html += `<li class="event ${e.goal ? "goal" : ""}"><span class="num">${e.minute}′</span><span>${crest(e.code)}<span>${e.text}</span></span></li>`;
+      html += `<li class="event ${e.kind || ""}"><span class="num">${e.minute}′</span><i></i><span>${crest(e.code)}<span>${e.text}</span></span></li>`;
     }
   };
   for (const s of w.steps) {
     flush(s.review ? 90 : at(s.d));
     const current = s === open;
-    html += `<li><a class="step ${s.changed || s.review ? "" : "kept"}" href="${link(s)}" ${current ? 'aria-current="step"' : ""}><span class="soft num">${s.review ? "FT" : clock(at(s.d))}</span><span>${esc(s.title)}</span>${badge(s) ? `<small class="soft">${badge(s)}</small>` : ""}</a></li>`;
+    html += `<li><a class="step ${s.changed || s.review ? "" : "kept"}" href="${link(s)}" ${current ? 'aria-current="step"' : ""}><span class="soft num">${s.review ? "FT" : clock(at(s.d))}</span>${mark(s)}<span>${esc(s.title)}</span>${badge(s) ? `<small class="soft">${badge(s)}</small>` : ""}</a></li>`;
     if (current) html += "<!--open-->";
   }
   flush(120);
@@ -324,7 +332,7 @@ function situation(s) {
   ${fact(clubName(o.opponent.club || opponent(g)), plan(o.opponent))}
   ${fact("Substitutions left", String(o.subs))}
   ${fact("Injured now", (o.forced || []).length ? esc(list(o.forced.map((p) => surname(p.name)))) : "")}</dl>
-  ${pitch(o.xi)}<p class="key">Numbers show fitness in percent. <i style="background:#ffe3b8"></i>Under 70</p>`;
+  ${pitch(o.xi)}<p class="key">Numbers show fitness in percent. <span><i class="tired"></i>Under 70</span></p>`;
 }
 const asked = (q) => {
   if (!q || typeof q !== "object") return "Sent an unclear notebook request";
@@ -392,7 +400,7 @@ function diff(a, b) {
 function book(s) {
   const [before, after] = [run.notebooks[s.visit.before], run.notebooks[s.visit.after]];
   const state = s.edited ? "edited here" : after ? "not changed here" : "empty";
-  return `<section><h2>Notebook, ${state}</h2>${
+  return `<section class="note"><h2>Notebook, ${state}</h2>${
     before || after
       ? `<div class="book scroll" tabindex="0">${diff(before, after)
           .map(([kind, text]) => `<div class="${kind}">${esc(text)}</div>`)
@@ -427,11 +435,11 @@ function change(s) {
     const past = s.before && new Set(s.before.action.xi.map(String));
     const fresh = new Set(past ? d.action.xi.map(String).filter((id) => !past.has(id)) : []);
     lineup = `${pitch(d.action.xi.map((id) => ({ role: "M", ...person(people, id), id, slot: slots[id] })), fresh)}
-    <p class="key">Numbers show fitness in percent. <i style="background:var(--ink)"></i>${past ? `New to the lineup: ${fresh.size}` : ""}</p>`;
-    if (!past) lineup = lineup.replace('<i style="background:var(--ink)"></i>', "");
+    <p class="key">Numbers show fitness in percent. <i class="moved"></i>${past ? `New to the lineup: ${fresh.size}` : ""}</p>`;
+    if (!past) lineup = lineup.replace('<i class="moved"></i>', "");
   }
   return {
-    text: `<section><h2>Change</h2>${items.length ? `<ul class="changes">${items.map(([k, v]) => `<li><span class="soft">${k}</span><span>${v}</span></li>`).join("")}</ul>` : `<p>${kept}</p>`}</section>`,
+    text: `<section class="change"><h2>Change</h2>${items.length ? `<ul class="changes">${items.map(([k, v]) => `<li><span class="soft">${k}</span><span>${v}</span></li>`).join("")}</ul>` : `<p>${kept}</p>`}</section>`,
     lineup,
   };
 }
@@ -454,7 +462,7 @@ const raw = (name, value) =>
 function exact(s) {
   const replies = s.visit?.replies || [];
   const looked = (s.visit?.events || []).filter((e) => ["report", "read", "search"].includes(e.request?.op));
-  return `<section>${s.review ? "" : raw("Exact input", s.d.observation)}
+  return `<section class="raw">${s.review ? "" : raw("Exact input", s.d.observation)}
   ${replies.length ? raw("Raw answers", replies.map((r) => r.answer).join("\n\n")) : s.review ? "" : raw("Action", s.d.action)}
   ${looked.length ? raw("What it looked up", looked.map((e) => e.result)) : ""}</section>`;
 }
@@ -481,15 +489,20 @@ function detail(s) {
   }
   return `<article class="detail">${heading}${body}<div class="foot">${walk(s)}</div></article>`;
 }
-function versus(g) {
-  return `<header class="versus"><div>${crest(g.home)}<span>${clubName(g.home)}</span></div><strong>${g.score.join("–")}</strong><div>${crest(g.away)}<span>${clubName(g.away)}</span></div></header>`;
+function versus(w) {
+  const g = w.game;
+  const goals = [{}, {}];
+  for (const e of moments(w)) if (e.goal) (goals[e.team][e.scorer] ||= []).push(e.minute + "′");
+  const scorers = (team) => Object.entries(goals[team]).map(([name, minutes]) => `${surname(name)} ${minutes.join(", ")}`).join("<br>");
+  const side = (code, team) => `<div>${crest(code)}<p><b>${clubName(code)}</b><span>${scorers(team)}</span></p></div>`;
+  return `<div class="versus">${side(g.home, 0)}<strong>${g.score.join("–")}</strong>${side(g.away, 1)}</div>`;
 }
 function tracePage(w, i, bar) {
   const open = w.steps[Math.min(Math.max(i, 0), w.steps.length - 1)];
   const [before, after] = rail(w, open).split("<!--open-->");
   // On a phone the open decision sits inside the list. On a wide screen it sits beside it.
   const narrow = matchMedia("(max-width: 760px)").matches;
-  return `<nav class="bar">${bar}</nav>${versus(w.game)}<div class="trace">${
+  return `<header class="hero slim"><div class="wrap"><nav class="bar">${bar}</nav>${versus(w)}</div></header><div class="wrap trace">${
     narrow
       ? `<ol>${before}</ol>${detail(open)}<ol>${after}</ol>`
       : `<ol class="steps">${before}${after}</ol>${detail(open)}`
@@ -500,14 +513,14 @@ function tracePage(w, i, bar) {
 
 function casesPage() {
   const n = data.cases[0].summary.rows.length;
-  return `<h1>Three match situations</h1><p style="margin:10px 0 28px;max-width:620px">${manager()} makes one decision mid-match. Each match is then finished ${n} times with that decision and ${n} times without it.</p>
+  return `<header class="hero"><div class="wrap"><h1>Three match situations</h1><p class="versus-base">${manager()} makes one decision mid-match. Each match is then finished ${n} times with that decision and ${n} times without it.</p></div></header><div class="wrap cases">
   <div class="row case head"><span></span><span></span><span>Average points</span><span>With</span><span>Without</span></div>
   <div class="rows">${data.cases
     .map((c, i) => {
       const [a, b] = c.summary.means.points;
       return `<a class="row case" href="#case-${i + 1}/1"><span class="soft">${i + 1}</span>${crest("FUL")}<span>${cases[c.name]}</span><b class="num">${a.toFixed(2)}</b><span class="soft num">${b.toFixed(2)}</span></a>`;
     })
-    .join("")}</div>`;
+    .join("")}</div></div>`;
 }
 
 function render() {
@@ -519,16 +532,17 @@ function render() {
     if (c) {
       run = c;
       index(c.weeks);
-      html = tracePage(c.weeks[0], step - 1, `<a href="#">← All situations</a><span class="soft">${cases[c.name]}. One of ${c.summary.rows.length} finishes.</span>`);
+      html = tracePage(c.weeks[0], step - 1, `<a href="#">← All situations</a><span>${cases[c.name]}. One of ${c.summary.rows.length} finishes.</span>`);
     } else html = casesPage();
   } else if (kind === "match" && run.weeks[k]) {
     const go = (i, text) => (run.weeks[i] ? `<a href="#match-${i + 1}/1">${text}</a>` : "");
     html = tracePage(
       run.weeks[k],
       step - 1,
-      `<a href="#season">← Season</a><span class="soft end">Match ${k + 1} of ${run.weeks.length}</span>${go(k - 1, 'Previous<span class="wide"> match</span>')}${go(k + 1, 'Next<span class="wide"> match</span>')}`,
+      `<a href="#season">← Season</a><span class="end">Match ${k + 1} of ${run.weeks.length}</span>${go(k - 1, 'Previous<span class="wide"> match</span>')}${go(k + 1, 'Next<span class="wide"> match</span>')}`,
     );
   } else html = seasonPage();
+  document.documentElement.style.setProperty("--club", colors[club] || "#1d3a6e");
   $("content").innerHTML = html;
   const edit = document.querySelector(".book .add, .book .cut");
   if (edit) edit.parentElement.scrollTop = edit.offsetTop - edit.parentElement.offsetTop - 60;
@@ -553,20 +567,15 @@ addEventListener("hashchange", () => {
 });
 document.addEventListener("click", (e) => {
   if (!isMatch(location.hash)) seasonScroll = scrollY;
-  const chip = e.target.closest("[data-only]");
+  const chip = e.target.closest("[data-show]");
   if (!chip) return;
-  search.only = chip.dataset.only;
-  document.querySelectorAll("[data-only]").forEach((b) => b.setAttribute("aria-pressed", b === chip));
-  $("results").innerHTML = results();
-});
-document.addEventListener("input", (e) => {
-  if (e.target.id !== "search") return;
-  search.text = e.target.value;
-  $("results").innerHTML = results();
+  shown = chip.dataset.show;
+  document.querySelectorAll("[data-show]").forEach((b) => b.setAttribute("aria-pressed", b === chip));
+  $("matches").innerHTML = matches();
 });
 // The arrow keys step through decisions.
 document.addEventListener("keydown", (e) => {
-  if (!isMatch(location.hash) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest(".scroll, pre, input")) return;
+  if (!isMatch(location.hash) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest(".scroll, pre")) return;
   const links = document.querySelector(".detail > header .walk")?.children;
   const target = links && { ArrowLeft: links[0], ArrowRight: links[1] }[e.key];
   if (target?.href) location.hash = target.hash;

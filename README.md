@@ -367,10 +367,11 @@ python3 -m prem view runs/panel --pair 3 --output runs/third.html
 
 Open the printed path in a browser. The file works offline and has two pages.
 
-**Season** shows the score against the baseline manager, the run date, cost and
-rejected answers, both points lines and every match. Search covers everything
-the agent wrote. Filters list the decisions where it changed the plan, had an
-answer rejected or edited its notebook.
+**Season** shows total points against the baseline manager, the run date, cost
+and rejected answers, and every match. Each match has a line from kickoff to
+full time with a mark for every decision: plan changed, plan kept, answer
+rejected or notebook edited. Hover over a mark for details, or click it to open
+that decision. Filters show only losses, rejected answers or notebook edits.
 
 **Match** lists each decision in order, with the goals, cards and injuries
 between them. Open one to see:
