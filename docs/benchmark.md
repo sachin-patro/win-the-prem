@@ -48,7 +48,9 @@ python3 -m prem evaluate --panel dev --root runs/panel
 
 Before the first call, `evaluate` lists every planned pair in `report.md` and
 `report.json`. Each started run has a separate folder with its manifest,
-decisions.jsonl, matches.jsonl and result.json. The report counts completion
+decisions.jsonl, matches.jsonl and result.json. Its trace.jsonl records when the
+run happened and every model reply, with any reasoning the provider returned.
+Nothing in it feeds a decision or a score. The report counts completion
 against the entire plan. If the second of three seasons stops early, the
 first season keeps its points difference, the second shows the failure and
 usage, and the third stays **not started**. Completion is **1/3** and the

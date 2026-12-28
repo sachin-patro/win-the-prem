@@ -15,6 +15,7 @@ from prem.model import Model
 from prem.notebook import Request
 from prem.openrouter import Budget, OpenRouter
 from prem.runner import encode
+from prem.trace import TRACE, write
 
 
 class OfflineAgent(BaseAgent):
@@ -36,6 +37,21 @@ class OfflineAgent(BaseAgent):
         if docs.return_code:
             raise RuntimeError("Missing manager reference documents")
         self.manager.set_task(instruction.partition(WORKSPACE)[0], docs.stdout)
+        turn = None
+
+        def trace(obs, **reply):
+            # Reasoning stays with the host's logs. The task never receives it.
+            write(
+                self.logs_dir / TRACE,
+                event="reply",
+                turn=turn,
+                week=obs.get("week"),
+                phase=obs["phase"],
+                stop=obs.get("stop"),
+                **reply,
+            )
+
+        self.manager.trace = trace
         command = "python play.py"
         while True:
             result = await environment.exec(command=command, timeout_sec=45)
@@ -47,7 +63,8 @@ class OfflineAgent(BaseAgent):
             self.manager.notebook_text = view["notebook_text"]
             self.manager.notebook_status = view.get("notebook_status")
             self.manager.notebook_results = view.get("notebook_results", [])
-            packet = {"turn": view["turn"]}
+            turn = view["turn"]
+            packet = {"turn": turn}
             try:
                 answer = await asyncio.to_thread(
                     self.manager, view["observation"], view["correction"]
@@ -61,7 +78,11 @@ class OfflineAgent(BaseAgent):
                 if isinstance(exc, InvalidReply):
                     packet["response"] = exc.response
             context.metadata = dict(self.manager.usage)
-            packet.update(note=self.manager.note, **self.manager.usage)
+            packet.update(
+                reason=self.manager.reason,
+                note=self.manager.note,
+                **self.manager.usage,
+            )
             command = "python play.py " + shlex.quote(encode(packet))
 
 

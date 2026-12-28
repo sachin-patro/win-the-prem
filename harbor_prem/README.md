@@ -66,7 +66,7 @@ the reference files from that task. Local model runs use the same materials.
 The structured adapters request one JSON reply per call. The shell
 agent sees the commands for interacting with the workspace instead.
 
-Task v6 includes the full [manager’s notebook](../manager-notebook.md)
+Task v7 includes the full [manager’s notebook](../manager-notebook.md)
 in `notebook_text` every turn. To add a reminder, send
 `{"turn":2,"notebook":{"op":"append","text":"Check fitness."}}` with the
 current turn. The new text appears alongside the receipt in the next prompt.

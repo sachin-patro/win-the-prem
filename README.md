@@ -48,8 +48,8 @@ python3 -m prem evaluate --manager strongest --club CHE --roster 2026-27 --root 
 python3 -m prem view runs/first
 ```
 
-<p align="center"><img src="docs/images/replay.png" width="100%" alt="Replay of Brighton 3, Chelsea 4, with both teams laid out on a pitch"></p>
-<p align="center"><em>A match in the replay: both line-ups with nine minutes left at Brighton.</em></p>
+<p align="center"><img src="results/chelsea-replay.png" width="100%" alt="The match page of the replay viewer, with what happened on the left and what the manager thought on the right"></p>
+<p align="center"><em>Each match in the replay: what happened, and what the manager decided and why.<br>This sample was written by fixed rules, not an AI model.</em></p>
 
 ### Use your own model
 

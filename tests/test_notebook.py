@@ -147,10 +147,20 @@ class NotebookTests(unittest.TestCase):
         self.assertEqual((folder / DOCUMENT).read_text(), revised)
         events = list(lines(folder / JOURNAL))
         self.assertEqual([e["result"]["version"] for e in events], [1, 1, 2])
-        first, second = season(folder)["weeks"]
+        shown = season(folder)
+        self.assertEqual(shown["notebooks"], ["", original, revised])
+        first, second = shown["weeks"]
         self.assertNotIn("Old plan", encode(first))
-        self.assertEqual(first["decisions"][0]["notebook"], events[:1])
-        self.assertEqual(second["decisions"][0]["notebook"], events[1:])
+        for week, (before, after), expected in (
+            (first, (0, 1), events[:1]),
+            (second, (1, 2), events[1:]),
+        ):
+            visit = week["decisions"][0]["notebook"]
+            self.assertEqual((visit["before"], visit["after"]), (before, after))
+            self.assertEqual(
+                visit["events"],
+                [dict(request=e["request"], result=e["result"]) for e in expected],
+            )
         self.assertTrue(replay(folder).done)
         self.assertEqual(events, list(lines(folder / JOURNAL)))
         events[1]["result"]["text"] = "forged"
@@ -204,13 +214,13 @@ class NotebookTests(unittest.TestCase):
         for final, week in zip(finals, weeks, strict=True):
             self.assertEqual(
                 final["score"],
-                next(
-                    g["score"] if g["home"] == "FUL" else g["score"][::-1]
-                    for g in week["games"]
-                    if "FUL" in (g["home"], g["away"])
-                ),
+                week["game"]["score"]
+                if week["game"]["home"] == "FUL"
+                else week["game"]["score"][::-1],
             )
-            self.assertEqual(week["decisions"][-1]["reflection"][0]["minute"], 90)
+            review = week["decisions"][-1]["review"]
+            self.assertEqual(review["events"][0]["request"]["op"], "append")
+            self.assertEqual(review["after"], review["before"] + 1)
         self.assertEqual(
             run(sc, "fake", Model(client=client), self.root, resume=True), result
         )

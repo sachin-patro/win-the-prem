@@ -23,6 +23,17 @@ Example at a touchline stop
 On a retry, read `correction.error` and revise `correction.previous_action`
 (or `previous_response` for a malformed reply). Send the whole decision again.
 """
+# Runs also ask for a reason. It follows the action so that explaining a choice
+# doesn't steer it, and it never returns to the model.
+_REASONED = _FORMAT.replace(
+    '},"note":""}', '},"reason":"Why you chose this, in one sentence.","note":""}'
+).replace(
+    'in "note" (up to 400 characters). ',
+    """in "note" (up to 400 characters). After the action, use one sentence in
+"reason" to say why you chose it. The reason is kept for people reviewing the
+season. You will not see it again and it cannot affect the result.
+""",
+)
 # Preserve the original contract for the frozen engine 1.2 audit.
 SHORT_REPLY = (
     _FORMAT
@@ -78,7 +89,7 @@ or ten requests repeating the same one or two operations disable tools at
 this stop. At zero, reflection closes. When action_required is true, submit
 a football action now. Further tool replies count as rejected actions."""
 REPLY = (
-    _FORMAT
+    _REASONED
     + "\n"
     + NOTEBOOK_RULES
     + "\nUse only the supplied observation, notebook, previous note, requested results and correction."

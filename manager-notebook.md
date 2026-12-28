@@ -98,6 +98,8 @@ full time. The report has the same fields as a reflection.
   ends automatically. If `action_required` is true, submit a football action.
   Further tool replies count as rejected football attempts. Combining a
   request with an action executes neither.
+- Each action also carries a one-sentence `reason`, saved in `decisions.jsonl`
+  for people reviewing the season. It never returns to the manager.
 - The notebook and individual edits have no benchmark character limit.
   Model context, output limits, spending caps and transport limits still
   apply. Keep notes short enough to leave room for a full observation and
@@ -156,9 +158,10 @@ atomic copy of the latest text. Resume rebuilds it from the journal, discards
 a torn tail and restores the current stop’s results and remaining allowance.
 Direct edits to the exported file are outside this protocol.
 
-In the reviewer’s **Decisions** panel, expand a request to inspect its input
-and result. Text is escaped, including Markdown containing HTML. The play that
-followed appears separately. Full-time entries appear at minute 90. Keep
+The replay viewer shows the whole notebook as it stood at each decision, with
+that turn’s edits marked. Requests appear under **Full reasoning**, and
+full-time entries beside the end of the match. Text is escaped, including Markdown
+containing HTML. Keep
 journals, Markdown and exported replays private to authorized reviewers.
 
 Season manifests identify observation protocol 2 and record the notebook

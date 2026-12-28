@@ -385,6 +385,7 @@ class OpenRouter(Model):
             elapsed = round(1000 * (time.monotonic() - start))
             self.budget.settle(number, elapsed, status, cost, tokens)
             self.usage = self.budget.usage(self.run_id)
+        self.keep(obs, data)
         answer = self.parse(raw)
         if action_only and isinstance(answer, NotebookRequest):
             raise InvalidReply("Low budget. Submit the football action now.", raw)
