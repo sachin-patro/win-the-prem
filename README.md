@@ -348,7 +348,7 @@ Do not send the operator manifest, seed or replay files to a manager.
 
 ## Replay viewer
 
-![One decision in the replay viewer, with the situation, thinking, notebook and change](results/chelsea-replay.png)
+![A match in the replay viewer, with what happened on the left and what the manager thought on the right](results/chelsea-replay.png)
 
 This sample season was written by fixed rules to show the layout, not by an AI model.
 
@@ -368,22 +368,22 @@ python3 -m prem view runs/panel --pair 3 --output runs/third.html
 Open the printed path in a browser. The file works offline and has two pages.
 
 **Season** shows total points against the baseline manager, the run date, cost
-and rejected answers, and every match. Each match has a line from kickoff to
-full time with a mark for every decision: plan changed, plan kept, answer
-rejected or notebook edited. Hover over a mark for details, or click it to open
-that decision. Filters show only losses, rejected answers or notebook edits.
+and rejected answers, and every match with the agent's plan before kickoff and
+the changes it made. Filter the matches by won, drawn or lost.
 
-**Match** lists each decision in order, with the goals, cards and injuries
-between them. Open one to see:
+**Match** tells the match in order, in two columns. The left shows what happened
+in each stretch of play. The right shows what the manager decided next, its
+one-sentence reason, who it swapped and what it wrote in its notebook.
 
-- **Situation**: what the agent was shown, including each player's fitness.
-- **Thinking**: its one-sentence reason, its full reasoning and any rejected answers.
+Each decision has more behind it:
+
+- **Full reasoning**: every reply in order, including rejected answers.
+- **What it saw**: the situation it was given, including each player's fitness.
+- **Lineup**: the team it picked, before kickoff only.
 - **Notebook**: the whole notebook at that moment, with this turn's edits marked.
-- **Change**: what differs from the plan before it.
-- **Until the next decision**: what happened next.
+- **Raw data**: the exact input and answers.
 
-Use **Previous** and **Next** or the arrow keys to step through the season. The
-exact input and raw answers are at the bottom of each decision.
+The left and right arrow keys move between matches.
 
 Full reasoning appears only when the model's provider returns it. Runs without
 a `trace.jsonl` file have no reasoning or run date.

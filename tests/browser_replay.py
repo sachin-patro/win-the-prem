@@ -72,47 +72,50 @@ def check(page, root):
         assert page.locator(".points b").text_content() == str(mine)
         assert f"who got {base} " in page.locator(".versus-base").text_content()
         assert page.locator(".chart polyline").count() == 2
-        assert page.locator("a.open").count() == len(weeks) == 38
-        page.locator("a.open").nth(37).click()
-        page.wait_for_selector(".step")
-        assert page.url.endswith("#match-38/1")
-        assert page.locator(".step").count() == len(weeks[-1]["decisions"])
-        follow("Next")
-        assert page.url.endswith("#match-38/2")
+        assert page.locator("#matches .row").count() == len(weeks) == 38
+        page.get_by_role("button", name="Won").click()
+        assert set(page.locator("#matches .result i").all_text_contents()) == {"W"}
+        page.get_by_role("button", name="All").click()
+        page.locator("#matches .row").nth(37).click()
+        page.wait_for_selector(".story")
+        assert page.url.endswith("#match-38")
+        assert page.locator("article").count() == len(weeks[-1]["decisions"])
+        final = "–".join(map(str, weeks[-1]["game"]["score"]))
+        assert page.locator(".now").last.text_content() == final
         page.go_back()
-        page.go_back()
-        page.wait_for_selector("a.open")
+        page.wait_for_selector("#matches")
         assert page.evaluate("scrollY") > 0, "Back should return to the same match row"
-
-        # Next continues into the following match.
-        open_replay("paired", f"#match-1/{len(weeks[0]['decisions'])}")
-        follow("Next")
-        assert page.url.endswith("#match-2/1")
+        open_replay("paired", "#match-2")
         page.keyboard.press("ArrowLeft")
-        page.wait_for_url("**#match-1/*")
+        page.wait_for_url("**#match-1")
 
         # What the agent wrote is shown as text.
-        open_replay(agent)
-        page.get_by_role("button", name="Rejected answers").click()
-        page.locator("a.open").first.click()
-        page.wait_for_selector(".detail")
-        text = page.locator(".detail").text_content()
-        for words in ("Short reason", "Full reasoning", "Notebook", "Answer rejected"):
+        open_replay(agent, "#match-1")
+        kickoff = page.locator("article").first
+        text = kickoff.text_content()
+        for words in ("Short reason", "Notebook", "Its first answer was rejected"):
             assert words in text, words
-        assert UNSAFE in page.locator(".book .add").last.text_content()
+        for name, words in {
+            "Full reasoning": "Full reasoning",
+            "What it saw": "What scouts expect",
+            "Lineup": "fitness in percent",
+            "Notebook": UNSAFE,
+            "Raw data": "Exact input",
+        }.items():
+            kickoff.get_by_role("button", name=name, exact=True).click()
+            assert words in kickoff.locator(".panel").text_content(), name
+            if name == "Lineup":
+                assert kickoff.locator(".man").count() == 11
+            healthy()
         assert not page.locator("img").count()
-        assert page.locator(".pitch").last.locator(".man").count() == 11
-        for summary in page.locator("details summary").all():
-            summary.click()
-        healthy()
 
         # Saved match situations.
         open_replay("touchline")
         assert page.locator("a.row").count() == 3
         for i in range(3):
             page.locator("a.row").nth(i).click()
-            page.wait_for_selector(".detail")
-            assert page.locator(".step").count()
+            page.wait_for_selector(".story")
+            assert page.locator("article").count()
             healthy()
             follow("← All situations")
             page.wait_for_selector("a.row")

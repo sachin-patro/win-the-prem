@@ -159,8 +159,8 @@ a torn tail and restores the current stop’s results and remaining allowance.
 Direct edits to the exported file are outside this protocol.
 
 The replay viewer shows the whole notebook as it stood at each decision, with
-that turn’s edits marked. Requests appear under **Thinking**, and full-time
-entries under **Reviewed the match**. Text is escaped, including Markdown
+that turn’s edits marked. Requests appear under **Full reasoning**, and
+full-time entries beside the end of the match. Text is escaped, including Markdown
 containing HTML. Keep
 journals, Markdown and exported replays private to authorized reviewers.
 
