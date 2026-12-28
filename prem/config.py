@@ -121,6 +121,54 @@ SQUAD = dict(
     press_minimum=93,
 )
 
+# Transfers in the 2026/27 league, in £m. Prices are fitted to 35 real deals
+# between these clubs in summer 2026 (see prem/data/README.md).
+MARKET = dict(
+    base=45,  # a player rated 80 at the peak age or younger
+    growth=1.185,  # per rating point
+    peak=25,
+    decline=0.79,  # per year after the peak
+    first_choice=1.4,
+    floor=(0.8, 1.0),  # hidden share of the asking price a club accepts
+    patience=0.15,  # how far a bid can miss before talks end
+    ceiling=(0.9, 1.1),  # hidden share of the asking price a rival will pay
+    opening=0.85,  # a rival's first offer as a share of its ceiling
+    sales=2,  # per club and window
+    step_down=5,  # average rating gap a first-choice player refuses
+    thrift=3,  # rating points a rival wants for its whole budget
+    shortlist=40,  # targets a rival names per round
+    approach=5,  # how near the top an offer to the managed club must be
+    step_up=2,  # how much stronger a rival must be to chase a first-choice player
+    oldest=31,  # the oldest player a rival buys
+    squad=25,  # places for senior players
+    senior=22,  # youngest age that needs a place
+)
+MANAGED_BUDGET = 100
+# Rival budgets follow 2024/25 income, with Chelsea's £491m standing for £100m,
+# rounded to £5m. Clubs outside the Premier League that season get the lowest.
+BUDGETS = dict(
+    LIV=145,
+    ARS=140,
+    MCI=140,
+    MUN=135,
+    TOT=115,
+    CHE=100,
+    AVL=75,
+    NEW=70,
+    BHA=50,
+    NFO=45,
+    CRY=40,
+    EVE=40,
+    FUL=40,
+    BOU=35,
+    BRE=35,
+    COV=30,
+    HUL=30,
+    IPS=30,
+    LEE=30,
+    SUN=30,
+)
+
 # 2026/27 scouting model. Legacy rosters have no attribute adjustments.
 ATTRIBUTES = dict(
     blend=0.55,
