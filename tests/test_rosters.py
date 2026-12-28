@@ -9,6 +9,7 @@ from prem.league import League, Scenario
 from prem.match import advance, drain, fixture, side, skill
 from prem.rosters import CURRENT, SEASON, SPEED, squads
 from prem.runner import read, replay, run
+from tests.support import kickoff
 
 
 class RosterTests(unittest.TestCase):
@@ -49,7 +50,7 @@ class RosterTests(unittest.TestCase):
             League(Scenario(club="CHE", roster=SEASON, depth=33))
 
     def test_public_profiles(self):
-        s = League(Scenario(club="CHE", roster=SEASON))
+        s = kickoff()
         o = s.observe()
         by_id = {p["id"]: p for p in o["squad"]}
         live = s.submit_matchweek(opening(o))

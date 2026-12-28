@@ -103,7 +103,8 @@ class FixtureTests(unittest.TestCase):
             self.assertNotIn("seed", encode(body))
             state = json.loads(body["messages"][-1]["content"])
             obs = state["observation"]
-            if obs["phase"] == "prematch" and obs["week"] == 1:
+            window = obs.get("window", {})
+            if obs.get("week") == 1 and window.get("stage") == "enter":
                 results = state.get("notebook_results", [])
                 if not results:
                     starts.append(state)
@@ -149,12 +150,9 @@ class FixtureTests(unittest.TestCase):
                     info["seed_policy"], dict(version=2, scope="match", setup_seed=1)
                 )
                 self.assertEqual(info["settings"]["seed"], pair["seed"])
-                decisions = [
-                    r["observation"]
-                    for r in lines(path / "decisions.jsonl")
-                    if r["observation"]["phase"] == "prematch"
-                ]
-                self.assertEqual(decisions[0], initial)
+                observed = [r["observation"] for r in lines(path / "decisions.jsonl")]
+                self.assertEqual(observed[0], initial)
+                decisions = [o for o in observed if o["phase"] == "prematch"]
                 for i, (games, obs, week) in enumerate(
                     zip(calendar, decisions, lines(path / "matches.jsonl"), strict=True)
                 ):
