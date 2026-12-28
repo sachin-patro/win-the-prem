@@ -295,6 +295,7 @@ def write_report(root, result):
                             "decisions.jsonl",
                             "matches.jsonl",
                             "result.json",
+                            "trace.jsonl",
                         )
                     ),
                     "",

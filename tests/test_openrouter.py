@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from prem.__main__ import main
 from prem.model import fake_client
 from prem.openrouter import BASE, Budget, NoRedirect, OpenRouter
-from prem.runner import ProviderFailure, decide, read, replay
+from prem.runner import ProviderFailure, decide, lines, read, replay
 
 MODEL = "example/cheap"
 KEY = "test-only-key"
@@ -119,7 +119,12 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(self.usage()["totals"]["calls"], 5)
 
     def test_last_affordable_call_requests_a_football_action(self):
-        with patch("prem.openrouter.post", side_effect=respond) as post:
+        def thoughtful(body):
+            data = respond(body)
+            data["choices"][0]["message"]["reasoning"] = "Rotate the wingers."
+            return data
+
+        with patch("prem.openrouter.post", side_effect=thoughtful) as post:
             self.cli(
                 "season",
                 "--manager",
@@ -139,6 +144,10 @@ class OpenRouterTests(unittest.TestCase):
         payload = json.loads(post.call_args.args[0]["messages"][-1]["content"])
         self.assertTrue(payload["notebook_status"]["action_required"])
         self.assertTrue(read(next(self.root.glob("*/result.json")))["complete"])
+        kept = [
+            e for e in lines(next(self.root.glob("*/trace.jsonl"))) if "answer" in e
+        ]
+        self.assertEqual([e["reasoning"] for e in kept], ["Rotate the wingers."])
 
     def test_transport_and_correction(self):
         def reply(request, timeout):

@@ -2,6 +2,7 @@
 
 from prem.decisions import InvalidReply
 from prem.football import require
+from prem.model import MAX_REASON
 from prem.notebook import MAX_NOTE, POLICY, request
 from prem.numbers import PLAYER_IDS
 
@@ -10,7 +11,7 @@ class Manager:
     def __init__(self, label, exchange):
         self.metadata = {
             "model": label,
-            "protocol": "harbor-v6",
+            "protocol": "harbor-v7",
             "memory": POLICY.copy(),
             "player_ids": PLAYER_IDS,
         }
@@ -20,6 +21,7 @@ class Manager:
         self.notebook_results = []
         self.notebook_status = None
         self.note = ""
+        self.reason = ""
         self.usage = dict(calls=0, tokens=0, cost=None)
 
     def __call__(self, obs, error):
@@ -60,6 +62,7 @@ class Manager:
         if "notebook" in packet:
             return request(packet)
         self.note = str(packet.get("note", ""))[:MAX_NOTE]
+        self.reason = str(packet.get("reason", ""))[:MAX_REASON]
         if packet.get("invalid"):
             raise InvalidReply(
                 str(packet.get("error", "Return a valid action object"))[:400],

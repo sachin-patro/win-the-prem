@@ -249,8 +249,8 @@ class ManagerCliTests(unittest.TestCase):
         from prem.viewer import season
 
         week = season(self.folder)["weeks"][0]
-        self.assertEqual(week["decisions"][0]["numbered_action"]["slots"]["RB"], "4")
-        self.assertEqual(week["games"][0]["starting"][1]["slots"]["RB"], "P225796")
+        self.assertEqual(week["decisions"][0]["action"]["slots"]["RB"], "4")
+        self.assertEqual(week["game"]["starting"][1]["slots"]["RB"], "P225796")
 
     def test_fifth_request_on_last_attempt_and_full_time_report(self):
         self.responses = [{"action": {}}] * 9 + [

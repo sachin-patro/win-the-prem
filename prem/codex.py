@@ -73,7 +73,7 @@ def schema(obs, *, action_required=False):
         )
         action = dict(anyOf=[hold, obj(changes)])
     if action_required and obs["phase"] != "full_time":
-        return obj(dict(action=action, note=string))
+        return obj(dict(action=action, reason=string, note=string))
     notebook = obj(
         dict(
             op=dict(
@@ -98,13 +98,20 @@ def schema(obs, *, action_required=False):
     )
     if obs["phase"] == "full_time":
         return obj(dict(notebook=notebook))
-    return obj(dict(action=optional(action), note=string, notebook=optional(notebook)))
+    return obj(
+        dict(
+            action=optional(action),
+            reason=string,
+            note=string,
+            notebook=optional(notebook),
+        )
+    )
 
 
 class Codex(Model):
     reply = (
         Model.reply
-        + " Use null for unused action, notebook or optional fields and an empty string for unused note."
+        + " Use null for unused action, notebook or optional fields and an empty string for unused reason or note."
     )
 
     def __init__(self, model=None):
@@ -179,6 +186,7 @@ class Codex(Model):
                 f"codex exec failed ({response.returncode}), {reason}"
             )
         message = None
+        reasoning = []
         usage = {}
         completed = False
         for line in response.stdout.splitlines():
@@ -193,6 +201,8 @@ class Codex(Model):
                 and item.get("type") == "agent_message"
             ):
                 message = item["text"]
+            if event["type"] == "item.completed" and item.get("type") == "reasoning":
+                reasoning.append(item.get("text") or "")
             if event["type"] == "turn.completed":
                 completed = True
                 tokens = event.get("usage") or {}
@@ -225,4 +235,9 @@ class Codex(Model):
                 message = json.dumps(response)
         except ValueError:
             pass  # The common adapter accounts for malformed decisions and corrections.
-        return dict(choices=[dict(message=dict(content=message))], usage=usage)
+        return dict(
+            choices=[
+                dict(message=dict(content=message, reasoning="\n\n".join(reasoning)))
+            ],
+            usage=usage,
+        )

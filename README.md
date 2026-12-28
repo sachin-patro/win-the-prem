@@ -172,7 +172,9 @@ python3 -m prem evaluate --panel dev --root runs/panel
 
 Before the first call, `evaluate` lists every planned pair in `report.md` and
 `report.json`. Each started run has a separate folder with its manifest,
-decisions.jsonl, matches.jsonl and result.json. The report counts completion
+decisions.jsonl, matches.jsonl and result.json. Its trace.jsonl records when the
+run happened and every model reply, with any reasoning the provider returned.
+Nothing in it feeds a decision or a score. The report counts completion
 against the entire plan. If the second of three seasons stops early, the
 first season keeps its points difference, the second shows the failure and
 usage, and the third stays **not started**. Completion is **1/3** and the
@@ -346,7 +348,9 @@ Do not send the operator manifest, seed or replay files to a manager.
 
 ## Replay viewer
 
-![Chelsea season overview with the 2026/27 squads](results/chelsea-replay.png)
+![A match in the replay viewer, with what happened on the left and what the manager thought on the right](results/chelsea-replay.png)
+
+This sample season was written by fixed rules to show the layout, not by an AI model.
 
 [Download a complete example](results/example.zip), unzip and open
 `paired/replay.html` or `touchline/replay.html` in a current browser.
@@ -361,19 +365,34 @@ python3 -m prem view runs/touchline
 python3 -m prem view runs/panel --pair 3 --output runs/third.html
 ```
 
-Open the printed path in a browser. The file works offline. The overview
-shows one manager’s season. Click the chart or a result to open a match.
-Scores in the list put your club first. The scoreboard puts the home team
-first. Use **Compare managers** to see both runs side by side.
+Open the printed path in a browser. The file works offline and has two pages.
 
-- **Highlights** follows the match clock. Expand match stats or all events for more detail.
-- **Decisions** shows the manager’s choice and what followed. Open technical details to inspect the exact input and submitted action.
-- **Lineups** shows who was on the pitch at the selected minute.
-- **Table** and **Club** show standings, signings and injury news through the selected week.
+**Season** shows total points against the baseline manager, the run date, cost
+and rejected answers, and every match with the agent's plan before kickoff and
+the changes it made. Filter the matches by won, drawn or lost.
 
-Open **Simulation details** for manager descriptions, run settings and model
-usage. For a single season, pass its run folder directly. `--pair` is one-based.
-Regenerate an older replay with `python3 -m prem view` to update its layout without replaying the season.
+**Match** tells the match in order, in two columns. The left shows what happened
+in each stretch of play. The right shows what the manager decided next, its
+one-sentence reason, who it swapped and what it wrote in its notebook.
+
+Each decision has more behind it:
+
+- **Full reasoning**: every reply in order, including rejected answers.
+- **What it saw**: the situation it was given, including each player's fitness.
+- **Lineup**: the team it picked, before kickoff only.
+- **Notebook**: the whole notebook at that moment, with this turn's edits marked.
+- **Raw data**: the exact input and answers.
+
+The left and right arrow keys move between matches.
+
+Full reasoning appears only when the model's provider returns it. Runs without
+a `trace.jsonl` file have no reasoning or run date.
+
+`prem view` downloads club crests from the Premier League's website once and
+keeps them in your user cache. The crests belong to the clubs and are not part
+of this repository. Add `--no-crests` to show club codes and make no requests.
+
+For a single season, pass its run folder directly. `--pair` is one-based.
 
 ## Play through your ChatGPT subscription
 

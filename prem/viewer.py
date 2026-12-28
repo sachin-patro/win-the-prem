@@ -1,4 +1,4 @@
-"""Package recorded data and the offline replay UI into a portable HTML file."""
+"""Package a finished run and the offline replay page into one HTML file."""
 
 import base64
 import gzip
@@ -7,70 +7,136 @@ from pathlib import Path
 
 from .config import CLUBS
 from .football import player, require
-from .notebook import JOURNAL
+from .notebook import DOCUMENT, JOURNAL, execute
 from .numbers import PLAYER_IDS, SquadNumbers
 from .rosters import CURRENT
 from .runner import encode, lines, read
 from .scenarios import SIGNALS, friendly, load
+from .trace import TRACE
+
+# The page works offline, so it carries its heading font.
+FONTS = dict(__FONT__="archivo.woff2", __FONT_EXT__="archivo-ext.woff2")
+RULES = ("strongest", "adaptive", "hold")
+
+
+def managed(week, club):
+    return next(g for g in week["games"] if club in (g["home"], g["away"]))
+
+
+def notebook(folder, info):
+    """The notebook's versions, and what each decision read, asked for and changed."""
+    versions = [""]
+    visits = {}
+    for event in lines(folder / JOURNAL):
+        reflection = event["phase"] == "full_time"
+        key = event["decision"], reflection
+        visit = visits.setdefault(key, dict(before=len(versions) - 1, events=[]))
+        visit["events"].append(dict(request=event["request"], result=event["result"]))
+        if "error" not in event["result"] and event["request"].get("op") != "report":
+            text, _ = execute(
+                versions[-1],
+                event["request"],
+                reflection,
+                policy=info["controller"]["memory"],
+            )
+            if text != versions[-1]:
+                versions.append(text)
+        visit["after"] = len(versions) - 1
+    require(
+        versions[-1] == (folder / DOCUMENT).read_bytes().decode(),
+        "Notebook does not match its journal",
+    )
+    return versions, visits
 
 
 def season(folder):
+    """One manager's matches, each with its decisions in order."""
     info = read(folder / "manifest.json")
     result = read(folder / "result.json")
     require(result["complete"], "Replay viewer needs a completed run")
-    weeks = list(lines(folder / "matches.jsonl"))
-    club = info["settings"]["club"]
+    settings = info["settings"]
+    club = settings["club"]
+    setup_seed = info.get("seed_policy", {}).get("setup_seed", settings["seed"])
 
-    # Recreate unlogged names for simulated squads and emergency call-ups.
-    setup_seed = info.get("seed_policy", {}).get("setup_seed", info["settings"]["seed"])
-
+    # Simulated squads and emergency call-ups are not named in the match log.
     @cache
     def simulated_name(pid):
         return player(setup_seed, pid, "", 0)["name"]
 
-    for week in weeks:
-        if info["settings"].get("roster", "simulated") == "simulated":
-            for game in week["games"]:
-                for side in game["starting"]:
-                    side["names"] = {i: simulated_name(i) for i in side["roles"]}
-        week["decisions"] = []
-        week["row"] = next(r for r in week["table"] if r["club"] == club)
-        week["games"].sort(key=lambda g: (club not in (g["home"], g["away"]), g["id"]))
+    weeks = []
+    for week in lines(folder / "matches.jsonl"):
+        game = managed(week, club)
+        if settings.get("roster", "simulated") == "simulated":
+            for side in game["starting"]:
+                side["names"] = {i: simulated_name(i) for i in side["roles"]}
+        row = next(r for r in week["table"] if r["club"] == club)
+        weeks.append(dict(game=game, row=row, decisions=[]))
+
+    trace = list(lines(folder / TRACE)) if (folder / TRACE).exists() else []
+    replies = {}
+    for event in trace:
+        if event["event"] == "reply":
+            key = event["decision"], event["phase"] == "full_time"
+            replies.setdefault(key, []).append(
+                {k: event[k] for k in ("model", "reasoning", "answer")}
+            )
+    memory = info["controller"].get("memory")
+    versions, visits = notebook(folder, info) if memory else ([], {})
     numbers = (
         SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
     )
-    rows = list(lines(folder / "decisions.jsonl"))
-    if info["controller"].get("memory"):
-        for event in lines(folder / JOURNAL):
-            key = "reflection" if event["phase"] == "full_time" else "notebook"
-            rows[event["decision"] - 1].setdefault(key, []).append(event)
-    for d in rows:
+    current = 0
+    for index, d in enumerate(lines(folder / "decisions.jsonl"), 1):
         week = weeks[d["week"] - 1]
-        week["decisions"].append(d)
-        # Include reserves missing from the matchday squad for club news.
-        if d["observation"]["phase"] == "prematch":
-            match = week["games"][0]
-            side = match["starting"][int(match["away"] == club)]
-            names = side.setdefault("names", {})
-            names.update({p["id"]: p["name"] for p in d["observation"]["squad"]})
-            for item in week["news"]:
-                if "callup" in item:
-                    pid = item["callup"]
-                    names[pid] = simulated_name(pid)
+        obs = d["observation"]
+        if obs["phase"] == "prematch":
+            # Name reserves outside the matchday squad, who can still be called up.
+            game = week["game"]
+            side = game["starting"][int(game["away"] == club)]
+            side.setdefault("names", {}).update(
+                {p["id"]: p["name"] for p in obs["squad"]}
+            )
+            # Where the chosen lineup starts, including positions left to the engine.
+            d["slots"] = side.get("slots")
         if numbers and (
-            info["settings"]["control"] != "prematch"
-            or d["observation"]["phase"] == "prematch"
+            settings["control"] != "prematch" or obs["phase"] == "prematch"
         ):
-            # Keep canonical action IDs for the pitch and use squad numbers
-            # for the manager's observation and decision in technical details.
-            d["observation"] = numbers.observe(d["observation"])
-            d["numbered_action"] = numbers.encode(d["action"])
+            # Show the manager's view, which identifies players by squad number.
+            d["observation"] = numbers.observe(obs)
+            d["action"] = numbers.encode(d["action"])
+            d.update(numbers.encode(dict(slots=d.get("slots") or {})))
+        if memory:
+            for key, reflection in (("notebook", False), ("review", True)):
+                visit = visits.get((index, reflection))
+                heard = replies.get((index, reflection), [])
+                if reflection and not visit and not heard:
+                    continue
+                visit = visit or dict(before=current, after=current, events=[])
+                current = visit["after"]
+                d[key] = dict(visit, replies=heard)
+        week["decisions"].append(d)
     return dict(
+        manager=info["manager"],
         label=info["controller"].get("model", info["manager"]),
+        rules=info["manager"] in RULES,
+        started=trace[0]["at"] if trace else None,
+        notebooks=versions,
         weeks=weeks,
-        settings=info["settings"],
-        result=result,
+        settings=settings,
+        result={
+            k: result.get(k)
+            for k in ("record", "calls", "cost", "attempts", "invalid", "decisions")
+        },
     )
+
+
+def points(folder):
+    """The baseline manager only sets the bar, so keep its table row per match."""
+    club = read(folder / "manifest.json")["settings"]["club"]
+    return [
+        next(r for r in week["table"] if r["club"] == club)
+        for week in lines(folder / "matches.jsonl")
+    ]
 
 
 def scenarios(root):
@@ -80,37 +146,33 @@ def scenarios(root):
         summary = study[name]
         if "failure" in summary:
             continue
-        example = read(root / f"{name}.json")
-        initial = friendly(load(name)["seed"])
-        starting = [
-            {k: s[k] for k in ("xi", "bench", "plan")} for s in initial["sides"]
-        ]
-        for side, team in zip(starting, initial["sides"], strict=True):
+        example = read(root / f"{name}.json")["candidate"]
+        starting = []
+        for team in friendly(load(name)["seed"])["sides"]:
+            side = {k: team[k] for k in ("xi", "bench", "plan")}
             side["names"] = {i: p["name"] for i, p in team["players"].items()}
             side["roles"] = {i: p["role"] for i, p in team["players"].items()}
-        runs = []
-        for key in ("candidate", "baseline"):
-            r = example[key]
-            game = dict(
-                home="FUL",
-                away="BRE",
-                starting=starting,
-                events=r["events"],
-                score=r["score"],
+            starting.append(side)
+        game = dict(
+            home="FUL",
+            away="BRE",
+            starting=starting,
+            events=example["events"],
+            score=example["score"],
+        )
+        cases.append(
+            dict(
+                name=name,
+                summary=summary,
+                weeks=[dict(game=game, decisions=example["decisions"])],
             )
-            week = dict(games=[game], decisions=r["decisions"], transfers=[], news=[])
-            runs.append(
-                dict(
-                    label=summary["manager"] if key == "candidate" else "hold",
-                    weeks=[week],
-                )
-            )
-        cases.append(dict(name=name, summary=summary, runs=runs))
+        )
     require(cases, "No completed scenarios")
     return cases
 
 
 def data(root, index=1):
+    root = Path(root)
     if (root / "report.json").exists():
         report = read(root / "report.json")
         require(1 <= index <= len(report["pairs"]), "Pair index outside report")
@@ -123,25 +185,32 @@ def data(root, index=1):
             pair=pair,
             mean=report["mean"],
             n=report["n"],
-            runs=[season(root / pair[k]) for k in ("candidate", "baseline")],
+            run=season(root / pair["candidate"]),
+            baseline=points(root / pair["baseline"]),
         )
     if (root / "touchline.json").exists():
         return dict(cases=scenarios(root))
-    return dict(runs=[season(root)])
+    return dict(run=season(root))
 
 
-def render(root, index=1, output=None):
+def render(root, index=1, output=None, crests=None):
+    """Write the page. `crests` maps club codes to SVG text, such as crests.load."""
     root = Path(root)
-    bundle = dict(
-        **data(root, index), clubs={c: v[0] for c, v in (CLUBS | CURRENT).items()}
-    )
+    bundle = data(root, index)
+    weeks = [w for run in bundle.get("cases") or [bundle["run"]] for w in run["weeks"]]
+    codes = sorted({w["game"][side] for w in weeks for side in ("home", "away")})
+    bundle["clubs"] = {c: v[0] for c, v in (CLUBS | CURRENT).items()}
+    bundle["crests"] = crests(codes) if crests else {}
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     web = Path(__file__).with_name("web")
+    style = (web / "replay.css").read_text()
+    for name, file in FONTS.items():
+        font = base64.b64encode((web / file).read_bytes()).decode()
+        style = style.replace(name, font)
     template = (
         (web / "replay.html")
         .read_text()
-        .replace("__STYLE__", (web / "replay.css").read_text())
-        .replace("__STADIUM__", (web / "stadium.svg").read_text())
+        .replace("__STYLE__", style)
         .replace("__SCRIPT__", (web / "replay.js").read_text())
     )
     path = Path(output) if output else root / "replay.html"
