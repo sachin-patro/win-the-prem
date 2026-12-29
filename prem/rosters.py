@@ -163,17 +163,20 @@ def profile(row, ratings, reserves):
 
 
 def generated_profile(player):
-    """Fictional outfield recruits and academy players do not have EA identities."""
+    """Fictional recruits and academy players do not have EA identities."""
     offsets = {
+        "G": (0, 0, -1, -1, -2),
         "D": (-6, 2, -9, 0, -32, -13, -7, -13, -6, -18),
         "M": (-3, -8, 0, -13, -17, 0, -3, 0, -3, -8),
         "F": (3, -6, -9, -42, 0, -2, 3, -9, -3, 0),
     }
+    keeper = player["role"] == "G"
+    fields = fc27.KEEPERS if keeper else fc27.OUTFIELD
     player["attributes"] = {
         k: max(1, min(99, player["rating"] + n))
-        for k, n in zip(fc27.OUTFIELD, offsets[player["role"]], strict=True)
+        for k, n in zip(fields, offsets[player["role"]], strict=True)
     }
-    player["attributes"]["stamina"] = 75
+    player["attributes"]["stamina"] = 29 if keeper else 75
     player["generated"] = True
     player["rating_source"] = "generated"
 

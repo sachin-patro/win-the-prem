@@ -195,6 +195,19 @@ class Window:
 
     # Rival policy
 
+    def budget(self, club):
+        """Money a club can still spend. An open offer keeps its fee aside."""
+        held = sum(o["offer"] for o in self.offers.values() if o["club"] == club)
+        return self.league.budgets[club] - held
+
+    def full(self, club):
+        """No squad place is left. An open offer for a senior player keeps one."""
+        held = sum(
+            o["club"] == club and senior(self.squads[self.club][pid])
+            for pid, o in self.offers.items()
+        )
+        return seniors(self.squads[club]) + held >= self.league.limits[club]
+
     def covered(self, club, pid):
         """A rival keeps one more player per line than its formation needs."""
         squad = self.squads[club]
@@ -210,8 +223,8 @@ class Window:
         weaker clubs, and nobody past their early thirties.
         """
         squad = self.squads[club]
-        budget = self.league.budgets[club]
-        full = seniors(squad) >= self.league.limits[club]
+        budget = self.budget(club)
+        full = self.full(club)
         shape = COACHES[self.league.sc.coaches[club]][0]
         weakest = {}
         for role, count in zip("GDMF", SHAPES[shape], strict=True):
@@ -333,18 +346,11 @@ class Window:
                 self.report("sell", pid, name, club, "No answer, so the offer lapsed.")
                 continue
             ask = answer.get("ask", offer["offer"])
-            buyer = self.squads[club]
             if ask > offer["most"] * (1 + MARKET["patience"]):
                 self.ended.add((club, pid))
                 self.report(
                     "sell", pid, name, club, "Asked far too much. Talks are over."
                 )
-            elif offer["offer"] > self.league.budgets[club] or (
-                senior(self.squads[self.club][pid])
-                and seniors(buyer) >= self.league.limits[club]
-            ):
-                self.ended.add((club, pid))
-                self.report("sell", pid, name, club, "The club can no longer buy.")
             elif self.sold[self.club] >= MARKET["sales"]:
                 self.ended.add((club, pid))
                 self.report(
@@ -365,15 +371,12 @@ class Window:
         seller = self.owner(pid)
         reason = extra = None
         asked = self.prices[pid]
-        bid = min(bid, asked)
+        offered, bid = bid, min(bid, asked)
         if pid in league.moved:
             reason = f"Joined {seller} instead."
-        elif bid > league.budgets[buyer]:
+        elif bid > self.budget(buyer):
             reason = f"Not enough money. £{league.budgets[buyer]}m is left."
-        elif (
-            senior(self.squads[seller][pid])
-            and seniors(self.squads[buyer]) >= league.limits[buyer]
-        ):
+        elif senior(self.squads[seller][pid]) and self.full(buyer):
             reason = (
                 f"No squad place. Your limit is {league.limits[buyer]} "
                 f"players aged {MARKET['senior']} or over."
@@ -397,7 +400,7 @@ class Window:
         if buyer == self.club:
             name = self.squads[seller][pid]["name"]
             self.report(
-                "buy", pid, name, self.homes[pid], reason, bid=bid, **(extra or {})
+                "buy", pid, name, self.homes[pid], reason, bid=offered, **(extra or {})
             )
         return None
 
@@ -451,7 +454,7 @@ class Window:
                     continue
                 name = self.squads[seller][pid]["name"]
                 for club in wanted[pid]:
-                    queues[club].pop(0)
+                    _, offered = queues[club].pop(0)
                     if club == self.club != winner:
                         self.report(
                             "buy",
@@ -459,7 +462,7 @@ class Window:
                             name,
                             seller,
                             f"Chose {winner} instead.",
-                            bid=agreed,
+                            bid=offered,
                         )
                 if winner == self.club:
                     self.report("buy", pid, name, seller, "Signed.", fee=agreed)

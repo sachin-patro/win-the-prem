@@ -217,6 +217,50 @@ class WindowTests(unittest.TestCase):
             with self.subTest(sell), self.assertRaises(Invalid):
                 league.submit_window(dict(week=1, round=1, sell=sell))
 
+    def test_rivals_keep_the_money_for_an_open_offer(self):
+        league = entered(club="LIV")
+        pid, offer = next(
+            (i, o) for i, o in league.window.offers.items() if o["club"] == "AVL"
+        )
+        ask = offer["most"] + 1
+        obs = league.submit_window(dict(week=1, round=1, sell=[dict(id=pid, ask=ask)]))
+        offers = obs["window"]["offers"]
+        self.assertIn(pid, [o["id"] for o in offers])
+        for shown in offers:
+            with self.subTest(shown["name"]):
+                trial = deepcopy(league)
+                sell = [dict(id=shown["id"], accept=True)]
+                trial.submit_window(dict(week=1, round=2, sell=sell))
+                result = next(r for r in trial.window.results if r["id"] == shown["id"])
+                self.assertEqual(result.get("fee"), shown["offer"], result)
+
+    def test_results_show_the_bid_the_manager_made(self):
+        league = entered(club="LIV")
+        target = next(p for p in rows(league) if p["name"] == "Bruno Fernandes")
+        for bid in (target["price"] - 1, target["price"] + 5):
+            trial = deepcopy(league)
+            buy = [dict(id=target["id"], bid=bid)]
+            trial.submit_window(dict(week=1, round=1, buy=buy))
+            result = next(r for r in trial.window.results if r["kind"] == "buy")
+            self.assertEqual(result["outcome"], "Chose ARS instead.")
+            self.assertEqual(result["bid"], bid)
+
+    def test_a_youth_keeper_replaces_the_last_one_sold(self):
+        league = entered(club="BHA", preset="thin")
+        squad = league.squads["BHA"]
+        keeper = next(i for i, p in squad.items() if p["role"] == "G")
+        league.window.move(keeper, "BHA", "ARS", 1)
+        obs = league.submit_window(dict(week=1, round=1, done=True))
+        youth = next(p for p in obs["squad"] if p["role"] == "G")
+        self.assertTrue(youth["generated"])
+        self.assertEqual(
+            youth["attributes"].keys(),
+            league.squads["ARS"][keeper]["attributes"].keys(),
+        )
+        while league.week == 1:
+            obs = commit(league, obs, reference(obs))
+        self.assertEqual(league.week, 2)
+
     def test_sale_money_can_be_spent_in_the_same_round(self):
         league = entered()
         pid, offer = next(iter(league.window.offers.items()))
@@ -357,6 +401,43 @@ class RunTests(unittest.TestCase):
             self.assertEqual(replay(path).signings, result["signings"])
         for text in sent:
             self.assertNotRegex(text, r"\"P\d{4,}\"|floor|\"most\"")
+
+    def test_replay_and_resume_after_selling_a_player(self):
+        """Match reports name a sold player the same way in every rebuild."""
+
+        def client(stop):
+            def reply(body):
+                state = json.loads(body["messages"][-1]["content"])
+                obs = state["observation"]
+                answer = fake_client(body)
+                if obs["phase"] == "window" and obs["window"]["stage"] == "trade":
+                    sell = [dict(id=obs["window"]["offers"][0]["id"], accept=True)]
+                    choice = dict(action=dict(week=1, round=1, sell=sell, done=True))
+                elif obs["phase"] != "prematch" or obs["week"] != 2:
+                    return answer
+                elif not state.get("notebook_results"):
+                    choice = dict(notebook=dict(op="report", week=1))
+                elif stop:
+                    raise TimeoutError("Stopped after reading the report")
+                else:
+                    return answer
+                answer["choices"][0]["message"]["content"] = json.dumps(choice)
+                return answer
+
+            return reply
+
+        sc = scenario(club="FUL", preset="smoke")
+        for stop in (False, True):
+            with self.subTest(stop=stop), TemporaryDirectory() as temp:
+                result = run(sc, "fake", Model(client=client(stop)), temp)
+                self.assertEqual(result["complete"], not stop)
+                if stop:
+                    result = run(
+                        sc, "fake", Model(client=fake_client), temp, resume=True
+                    )
+                self.assertTrue(result["complete"])
+                self.assertIn("FUL", [s["seller"] for s in result["signings"]])
+                self.assertTrue(replay(Path(temp) / result["run"]).done)
 
     def test_generated_shop_runs_still_replay(self):
         old = scenario(market=SHOP, preset="smoke")
