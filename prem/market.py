@@ -142,6 +142,7 @@ class Window:
         return pid in self.elevens[seller] and gap >= MARKET["step_down"]
 
     def listing(self):
+        """Players their clubs can sell now and are still willing to discuss."""
         clubs = {}
         for club, squad in self.squads.items():
             if club == self.club:
@@ -159,6 +160,7 @@ class Window:
                 ]
                 for p in sorted(squad.values(), key=lambda p: (-p["rating"], p["id"]))
                 if self.available(p["id"], club)
+                and self.covered(club, p["id"])
                 and (self.club, p["id"]) not in self.ended
             ]
             if rows:

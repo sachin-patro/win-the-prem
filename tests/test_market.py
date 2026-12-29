@@ -167,6 +167,19 @@ class WindowTests(unittest.TestCase):
             "No squad place", buy(league, target["id"], target["price"])["outcome"]
         )
 
+    def test_the_list_offers_only_players_clubs_can_spare(self):
+        league = entered()
+        listed = {p["id"]: p["club"] for p in rows(league)}
+        self.assertGreater(len(listed), 300)
+        short = [
+            i
+            for club, squad in league.squads.items()
+            for i in squad
+            if club != "CHE" and not league.window.covered(club, i)
+        ]
+        self.assertTrue(short)
+        self.assertTrue(listed.keys().isdisjoint(short))
+
     def test_selling(self):
         league = entered()
         offers = league.window.offers
