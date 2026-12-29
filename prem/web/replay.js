@@ -360,7 +360,6 @@ function situation(s) {
     return `<dl class="facts">
     ${fact("Transfer budget", money(o.budget))}
     ${fact("Players aged 22 or over", `${window.seniors} of ${window.senior_limit} allowed`)}
-    ${fact("Sales left", String(window.sales_left))}
     ${fact("Offers for its players", offers(o).join("<br>") || "None")}
     ${fact("Players listed by other clubs", window.market && String(Object.values(window.market.clubs).flat().length))}</dl>`;
   }

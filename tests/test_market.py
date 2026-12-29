@@ -197,7 +197,6 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(result["fee"], offer["offer"])
         self.assertIn(pid, after.squads[offer["club"]])
         self.assertEqual(after.budgets["CHE"], 100 + offer["offer"])
-        self.assertEqual(after.observe()["window"]["sales_left"], 1)
         self.assertEqual(answer(ask=most)[1]["fee"], most)
         after, result = answer(ask=most + 1)
         self.assertTrue(offer["offer"] <= result["counter"] <= most)
@@ -218,21 +217,32 @@ class WindowTests(unittest.TestCase):
                 league.submit_window(dict(week=1, round=1, sell=sell))
 
     def test_rivals_keep_the_money_for_an_open_offer(self):
-        league = entered(club="LIV")
-        pid, offer = next(
-            (i, o) for i, o in league.window.offers.items() if o["club"] == "AVL"
-        )
-        ask = offer["most"] + 1
-        obs = league.submit_window(dict(week=1, round=1, sell=[dict(id=pid, ask=ask)]))
-        offers = obs["window"]["offers"]
-        self.assertIn(pid, [o["id"] for o in offers])
-        for shown in offers:
-            with self.subTest(shown["name"]):
-                trial = deepcopy(league)
-                sell = [dict(id=shown["id"], accept=True)]
-                trial.submit_window(dict(week=1, round=2, sell=sell))
-                result = next(r for r in trial.window.results if r["id"] == shown["id"])
-                self.assertEqual(result.get("fee"), shown["offer"], result)
+        checked = 0
+        for club in ("AVL", "CHE", "FUL", "LIV", "MCI", "TOT"):
+            league = entered(club=club)
+            if not league.window.offers:
+                continue
+            sell = [
+                dict(id=i, ask=o["most"] + 1) for i, o in league.window.offers.items()
+            ]
+            for rival in {o["club"] for o in league.window.offers.values()}:
+                # Only the offer uses this money, so any other signing breaks it.
+                league.budgets[rival] = max(
+                    o["most"]
+                    for o in league.window.offers.values()
+                    if o["club"] == rival
+                )
+            league.submit_window(dict(week=1, round=1, sell=sell))
+            offers = dict(league.window.offers)
+            answers = [dict(id=i, accept=True) for i in offers]
+            if not answers:
+                continue
+            league.submit_window(dict(week=1, round=2, sell=answers))
+            fees = {r["id"]: r.get("fee") for r in league.window.results}
+            for pid, offer in offers.items():
+                checked += 1
+                self.assertEqual(fees[pid], offer["offer"])
+        self.assertGreater(checked, 5)
 
     def test_results_show_the_bid_the_manager_made(self):
         league = entered(club="LIV")
@@ -242,7 +252,7 @@ class WindowTests(unittest.TestCase):
             buy = [dict(id=target["id"], bid=bid)]
             trial.submit_window(dict(week=1, round=1, buy=buy))
             result = next(r for r in trial.window.results if r["kind"] == "buy")
-            self.assertEqual(result["outcome"], "Chose ARS instead.")
+            self.assertRegex(result["outcome"], "^Chose [A-Z]{3} instead")
             self.assertEqual(result["bid"], bid)
 
     def test_a_youth_keeper_replaces_the_last_one_sold(self):
@@ -260,6 +270,20 @@ class WindowTests(unittest.TestCase):
         while league.week == 1:
             obs = commit(league, obs, reference(obs))
         self.assertEqual(league.week, 2)
+
+    def test_a_club_can_accept_every_offer(self):
+        league = entered()
+        offers = {
+            pid: dict(club=club, offer=5, most=5)
+            for pid, club in zip(
+                league.squads["CHE"], ("ARS", "FUL", "LIV", "MCI"), strict=False
+            )
+        }
+        league.window.offers = dict(offers)
+        sell = [dict(id=i, accept=True) for i in offers]
+        league.submit_window(dict(week=1, round=1, sell=sell))
+        self.assertTrue(offers.keys().isdisjoint(league.squads["CHE"]))
+        self.assertEqual(league.budgets["CHE"], 120)
 
     def test_sale_money_can_be_spent_in_the_same_round(self):
         league = entered()
@@ -307,11 +331,6 @@ class WindowTests(unittest.TestCase):
                 moved = [s["id"] for s in league.signings]
                 self.assertEqual(len(moved), len(set(moved)))
                 self.assertEqual({s["week"] for s in league.signings}, {1, 20})
-                for week in (1, 20):
-                    sellers = [
-                        s["seller"] for s in league.signings if s["week"] == week
-                    ]
-                    self.assertLessEqual(max(map(sellers.count, sellers)), 2)
                 for c, squad in league.squads.items():
                     self.assertLessEqual(seniors(squad), league.limits[c])
 

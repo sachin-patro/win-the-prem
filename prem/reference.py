@@ -5,8 +5,6 @@ presets and touchline rules in football.py, so changing this file changes
 the yardstick without changing the opposition.
 """
 
-from collections import Counter
-
 from .config import SHAPES
 from .football import hold, opening
 
@@ -107,14 +105,13 @@ def purchases(obs):
             if not p["out"] and not (star and out_of_reach):
                 bid = counters.get(p["id"], max(1, round(p["price"] * BID)))
                 pool.append(dict(p, club=club, bid=bid))
-    buy, clubs = [], Counter()
+    buy = []
     while True:
         options = [
             (p["rating"] - starters[p["role"]][0], -p["bid"], p["name"], p)
             for p in pool
             if p["bid"] <= budget
             and p["rating"] - starters[p["role"]][0] >= UPGRADE
-            and clubs[p["club"]] < 2
             and (places > 0 or p["age"] is not None and p["age"] < 22)
         ]
         if not options:
@@ -123,7 +120,6 @@ def purchases(obs):
         pool.remove(best)
         buy.append(dict(id=best["id"], bid=best["bid"]))
         budget -= best["bid"]
-        clubs[best["club"]] += 1
         places -= best["age"] is None or best["age"] >= 22
         line = starters[best["role"]]
         starters[best["role"]] = sorted([*line[1:], best["rating"]])
@@ -142,9 +138,8 @@ def sales(obs):
         )
         needed = SHAPES[PLAN[0]]["GDMF".index(p["role"])] + 1
         if len(line) > needed and p["rating"] <= line[needed]:
-            if len(sell) < window["sales_left"]:
-                sell.append(dict(id=p["id"], accept=True))
-                del squad[p["id"]]
+            sell.append(dict(id=p["id"], accept=True))
+            del squad[p["id"]]
     return sell
 
 

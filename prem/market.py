@@ -6,7 +6,6 @@ same result. All money is in whole £m.
 """
 
 import csv
-from collections import Counter
 from datetime import date
 from hashlib import sha256
 from math import ceil
@@ -114,7 +113,6 @@ class Window:
         self.entered = False
         self.closed = False
         self.round = 1
-        self.sold = Counter()
         self.homes = {pid: c for c, squad in self.squads.items() for pid in squad}
         self.ended = set()  # (buyer, player) pairs whose talks are over
         self.offers = {}  # rival offers for the managed club's players
@@ -132,9 +130,6 @@ class Window:
         self.plan_rivals()
 
     # Public view
-
-    def available(self, pid, seller):
-        return pid not in self.league.moved and self.sold[seller] < MARKET["sales"]
 
     def steps_down(self, pid, seller, buyer):
         """First-choice players refuse a much weaker club."""
@@ -159,7 +154,7 @@ class Window:
                     p["out"],
                 ]
                 for p in sorted(squad.values(), key=lambda p: (-p["rating"], p["id"]))
-                if self.available(p["id"], club)
+                if p["id"] not in self.league.moved
                 and self.covered(club, p["id"])
                 and (self.club, p["id"]) not in self.ended
             ]
@@ -173,7 +168,6 @@ class Window:
             stage="trade" if self.entered else "enter",
             round=self.round,
             rounds=ROUNDS,
-            sales_left=MARKET["sales"] - self.sold[self.club],
             seniors=seniors(own),
             senior_limit=self.league.limits[self.club],
             offers=[
@@ -242,7 +236,7 @@ class Window:
                 worth = gain - MARKET["thrift"] * fee / max(1, budget)
                 if worth <= 0 or fee > budget or p["out"] or (full and senior(p)):
                     continue
-                if not self.available(pid, seller) or (club, pid) in self.ended:
+                if pid in self.league.moved or (club, pid) in self.ended:
                     continue
                 if (p.get("age") or 0) > MARKET["oldest"]:
                     continue
@@ -306,7 +300,6 @@ class Window:
         self.league.budgets[seller] += fee
         self.league.budgets[buyer] -= fee
         self.league.moved.add(pid)
-        self.sold[seller] += 1
         if buyer == self.club:
             self.league.minutes.setdefault(pid, 0)
             self.league.starts.setdefault(pid, 0)
@@ -351,11 +344,6 @@ class Window:
                 self.report(
                     "sell", pid, name, club, "Asked far too much. Talks are over."
                 )
-            elif self.sold[self.club] >= MARKET["sales"]:
-                self.ended.add((club, pid))
-                self.report(
-                    "sell", pid, name, club, "You have already sold two players."
-                )
             elif ask <= min(offer["most"], self.league.budgets[club]):
                 self.report("sell", pid, name, club, "Sold.", fee=ask)
                 self.move(pid, self.club, club, ask)
@@ -381,8 +369,6 @@ class Window:
                 f"No squad place. Your limit is {league.limits[buyer]} "
                 f"players aged {MARKET['senior']} or over."
             )
-        elif self.sold[seller] >= MARKET["sales"]:
-            reason = "The club has already sold two players in this window."
         elif not self.covered(seller, pid):
             reason = "The club has too little cover to sell."
         elif bid < (floor := self.floor(pid)):
@@ -422,7 +408,7 @@ class Window:
         """Match buyers and players without giving any club priority.
 
         Each buyer proposes its next workable request. Every wanted player
-        picks one club, and a club at its sales limit keeps the best fees.
+        picks one club, and a club short of cover sells for the best fees.
         Repeat until nobody has a request left.
         """
         queues = {c: list(r) for c, r in self.requests.items()}
@@ -446,11 +432,9 @@ class Window:
                 chosen.append((clubs[winner], pid, winner))
             for agreed, pid, winner in sorted(chosen, reverse=True):
                 seller = self.owner(pid)
-                # An earlier sale in this pass can use up the seller's limit
-                # or cover. The buyer keeps its request for the next pass.
-                if self.sold[seller] >= MARKET["sales"] or not self.covered(
-                    seller, pid
-                ):
+                # An earlier sale in this pass can use up the seller's cover.
+                # The buyer keeps its request for the next pass.
+                if not self.covered(seller, pid):
                     continue
                 name = self.squads[seller][pid]["name"]
                 for club in wanted[pid]:
