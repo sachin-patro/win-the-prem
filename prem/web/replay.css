@@ -100,6 +100,30 @@ a.row:hover { background: var(--tint); }
 .D { background: #e9ecf0; color: #474f5b; }
 .L { background: #fbe0db; color: #9c2414; }
 
+/* Transfers */
+.tabs { border-bottom: 1px solid var(--line); }
+.tabs .wrap { display: flex; gap: 28px; }
+.tabs a { padding: 14px 0 12px; border-bottom: 3px solid transparent; color: var(--soft); font-weight: 600; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current] { color: var(--ink); border-color: var(--club); }
+.transfers { padding-top: 28px; }
+.transfers > .facts { max-width: 340px; }
+.window { margin-top: 44px; }
+.window > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px 24px; }
+.window h2 { font-size: 24px; }
+.window header a { color: var(--club); font-weight: 600; font-size: 14px; }
+.window header a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.window h3 { margin-top: 20px; font-size: 13px; font-weight: 400; color: var(--soft); }
+.window .none { margin-top: 12px; }
+.deal { display: grid; grid-template-columns: 28px minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1fr); gap: 18px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); }
+.deal .crest { --size: 28px; }
+.deal b { font-weight: 600; }
+.window details { margin-top: 16px; }
+.window summary { cursor: pointer; color: var(--soft); font-size: 14px; }
+.missed { margin-top: 8px; padding-left: 18px; font-size: 14px; }
+.missed li { padding: 3px 0; }
+.missed b { font-weight: 600; }
+
 /* Match */
 .hero.slim { padding-block: 18px 30px; }
 .bar { display: flex; gap: 22px; align-items: center; margin-bottom: 24px; font-size: 14px; }
@@ -202,6 +226,10 @@ pre { max-height: 380px; overflow: auto; margin: 0 0 14px; padding: 14px; border
   .row > .did { color: var(--soft); }
   .row.head:not(.case), .wide { display: none; }
   .row.case { grid-template-columns: 12px 24px minmax(0, 1fr) 40px 56px; }
+  .deal { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px 10px; padding: 14px 0; }
+  .deal .crest { --size: 24px; }
+  .deal > :nth-child(3) { text-align: right; }
+  .deal > :nth-child(4) { grid-column: 2 / -1; font-size: 14px; }
   .bar { gap: 16px; }
   .bar a, .bar .end { white-space: nowrap; }
   .versus { gap: 12px; align-items: start; }

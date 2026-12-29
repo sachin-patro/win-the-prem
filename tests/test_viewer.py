@@ -95,6 +95,29 @@ class ViewerTests(unittest.TestCase):
         self.assertLessEqual(set(kickoff["action"]["xi"]), squad)
         self.assertEqual(set(kickoff["slots"].values()), set(kickoff["action"]["xi"]))
 
+    def test_transfers_list_every_deal_of_the_managed_club(self):
+        with TemporaryDirectory() as temp:
+            result = run(Scenario(club="CHE", roster="2026-27"), root=temp)
+            windows = data(Path(temp) / result["run"])["run"]["transfers"]
+        self.assertEqual([w["week"] for w in windows], [1, 20])
+        made = [s for s in result["signings"] if "CHE" in (s["club"], s["seller"])]
+        shown = [d for w in windows for d in w["deals"]]
+        self.assertEqual(
+            [(d["name"], d["fee"], d["kind"] == "buy") for d in shown],
+            [(s["name"], s["fee"], s["club"] == "CHE") for s in made],
+        )
+        for w in windows:
+            change = sum(d["fee"] * (1, -1)[d["kind"] == "buy"] for d in w["deals"])
+            self.assertEqual(w["after"] - w["before"], change)
+            names = {d["name"] for d in w["deals"]}
+            self.assertTrue(names.isdisjoint(t["name"] for t in w["missed"]))
+            self.assertTrue(w["missed"])
+            for d in w["deals"]:
+                self.assertEqual(d["matches"], 39 - w["week"])
+                self.assertLessEqual(d["starts"], d["matches"])
+                self.assertLessEqual(d["fee"], d["price"] * 1.1 + 1)
+        self.assertTrue(any(d["starts"] for d in shown))
+
     def test_crests_are_optional_and_cached(self):
         svg = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
         with TemporaryDirectory() as temp:

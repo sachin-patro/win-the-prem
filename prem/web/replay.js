@@ -250,12 +250,63 @@ function seasonPage() {
       return `<button data-show="${key}" aria-pressed="${shown === key}">${name} <span>${n}</span></button>`;
     })
     .join("");
-  return `${seasonHero()}<div class="wrap">
+  return `${seasonHero()}${tabs("season")}<div class="wrap">
   ${run.manager === "fake" ? '<p class="notice">This is a test run. Its thinking was written by fixed rules, not by an AI model.</p>' : ""}
   <div class="top">${chart()}${health()}</div>
   <section class="matches"><header><h2>Matches</h2>${run.weeks.length > 1 ? `<div class="chips">${chips}</div>` : ""}</header>
   <div class="row head"><span></span><span></span><span>Opponent</span><span>Result</span><span>Plan before kickoff</span><span>Changes during the match</span></div>
   <div id="matches">${matches()}</div></section></div>`;
+}
+
+// Transfers
+
+const roles = { G: "Goalkeeper", D: "Defender", M: "Midfielder", F: "Forward" };
+const tabs = (open) =>
+  run.transfers?.length
+    ? `<nav class="tabs"><div class="wrap">${[["season", "Season"], ["transfers", "Transfers"]]
+        .map(([key, name]) => `<a href="#${key}"${key === open ? ' aria-current="page"' : ""}>${name}</a>`)
+        .join("")}</div></nav>`
+    : "";
+function dealRow(d) {
+  const from = d.club ? `${d.kind === "buy" ? "from" : "to"} ${clubName(d.club)}` : "from outside the league";
+  const goals = d.goals ? `, ${count(d.goals, "goal")}` : "";
+  return `<li class="deal"><span>${d.club ? crest(d.club) : ""}</span>
+  <p><b>${esc(d.name)}</b> <span class="soft">${from}</span><br><span class="soft">${roles[d.role]}, rated ${d.rating}</span></p>
+  <p class="num"><b>${money(d.fee)}</b>${d.price == null ? "" : `<br><span class="soft">asking price ${money(d.price)}</span>`}</p>
+  <p>Started ${d.starts} of ${d.matches}${goals}<br><span class="soft">for ${clubName(d.kind === "buy" ? club : d.club)} from match ${d.week}</span></p></li>`;
+}
+// Talks that failed: what was on the table and the last answer.
+function missedRow(t) {
+  const terms =
+    t.kind === "buy"
+      ? `bid ${money(t.bid)} to ${clubName(t.club)}. ${esc(t.outcome)}${t.counter == null ? "" : ` It would accept ${money(t.counter)}.`}`
+      : `${clubName(t.club)} offered ${money(t.offer)}. ${esc(t.outcome)}`;
+  return `<li><b>${esc(t.name)}</b>: ${terms}</li>`;
+}
+function windowSection(w) {
+  const group = (kind, name) => {
+    const deals = w.deals.filter((d) => d.kind === kind);
+    return deals.length ? `<h3>${name}</h3><ul>${deals.map(dealRow).join("")}</ul>` : "";
+  };
+  const missed = (kind, name) => {
+    const talks = w.missed.filter((t) => t.kind === kind);
+    return talks.length ? `<details><summary>${name} (${talks.length})</summary><ul class="missed">${talks.map(missedRow).join("")}</ul></details>` : "";
+  };
+  const balance = w.before == null || w.after == null ? "" : `<p class="soft">Budget ${money(w.before)} before, ${money(w.after)} after</p>`;
+  const quiet = !w.entered ? "The manager stayed out of the market." : w.deals.length ? "" : "The manager entered the market but no deal went through.";
+  return `<section class="window"><header><div><h2>Before match ${w.week}</h2>${balance}</div><a href="#match-${w.week}">See its decisions</a></header>
+  ${quiet ? `<p class="none">${quiet}</p>` : ""}${group("buy", "Signed")}${group("sell", "Sold")}
+  ${w.entered ? missed("buy", "Bids that failed") + missed("sell", "Offers that didn’t lead to a sale") : ""}</section>`;
+}
+function transfersPage() {
+  const deals = run.transfers.flatMap((w) => w.deals);
+  const total = (kind) => {
+    const made = deals.filter((d) => d.kind === kind);
+    return `${made.length} for ${money(made.reduce((sum, d) => sum + d.fee, 0))}`;
+  };
+  return `${seasonHero()}${tabs("transfers")}<div class="wrap transfers">
+  <dl class="facts"><div><dt>Signed</dt><dd>${total("buy")}</dd></div><div><dt>Sold</dt><dd>${total("sell")}</dd></div></dl>
+  ${run.transfers.map(windowSection).join("")}</div>`;
 }
 
 // Match
@@ -582,7 +633,8 @@ function render() {
       run.weeks[k],
       `<a href="#season">← Season</a><span class="end">Match ${k + 1} of ${run.weeks.length}</span>${go(k - 1, 'Previous<span class="wide"> match</span>', "prev")}${go(k + 1, 'Next<span class="wide"> match</span>', "next")}`,
     );
-  } else html = seasonPage();
+  } else if (location.hash === "#transfers" && run.transfers?.length) html = transfersPage();
+  else html = seasonPage();
   document.documentElement.style.setProperty("--club", colors[club] || "#1d3a6e");
   $("content").innerHTML = html;
 }

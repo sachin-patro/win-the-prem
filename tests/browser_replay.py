@@ -97,6 +97,11 @@ def check(page, root):
         assert "Transfer budget" in window.locator(".panel").text_content()
         bids = page.locator("article").nth(1).text_content()
         assert "asking price" in bids and "accepted £" in bids
+        open_replay(agent, "#transfers")
+        assert "Before match 1" in page.locator(".window").text_content()
+        assert page.locator(".deal").count()
+        follow("See its decisions")
+        page.wait_for_selector(".story")
         kickoff = page.locator("article").filter(has_text="Before kickoff").first
         text = kickoff.text_content()
         for words in ("Short reason", "Notebook", "Its first answer was rejected"):
