@@ -243,14 +243,14 @@ attempts and 50% first-try validity. Both decisions count in full.
 The first-try rate uses decisions with at least one submission, including
 an unfinished decision if the manager already submitted an illegal action.
 
-The [adaptive manager](prem/reference.py) is the reference every score is
-measured against. It rotates by rating, fitness and form, buys for depth and
-starts 4-5-1 with a balanced press and wide attacks. It replaces injuries,
+The [adaptive manager](prem/reference.py) is the reference for scoring
+candidates. Version 4 rotates by rating, fitness and form, buys for depth and
+starts 4-5-1 with a low press and wide attacks. It replaces injuries,
 then from the hour brings on reserves who are clearly better than tired
-starters. It drops deeper to protect a lead after 60 minutes and presses high
-when losing after 75. Rival clubs keep their own coaching styles and touchline
-rules. Manifests record the reference version, so scores against different
-versions are never pooled. The strongest-XI script
+starters. At 75 minutes it switches to a high press for the rest of the
+match regardless of the score. Rival clubs keep their own coaching styles
+and touchline rules. Manifests record the reference version, so scores
+against different versions are never pooled. The strongest-XI script
 selects by rating, holds and skips recruitment. Both scripts see only public
 observations. In touchline studies each snapshot gets one response reused
 across seeds, compared to holding, with the same scripted touchline rules thereafter.

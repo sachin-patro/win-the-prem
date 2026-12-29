@@ -24,7 +24,7 @@ def stop(minute=60, score=(0, 0), **changes):
         stop=f"x@{minute}",
         minute=minute,
         score=list(score),
-        plan=dict(press="balanced"),
+        plan=dict(press="low"),
         subs=5,
         windows=3,
         forced=[],
@@ -35,18 +35,25 @@ def stop(minute=60, score=(0, 0), **changes):
 
 
 class ReferenceTests(unittest.TestCase):
-    def test_press_follows_score_and_clock(self):
-        for minute, score, expected in (
-            (45, (1, 0), None),
-            (60, (1, 0), "low"),
-            (60, (0, 1), None),
-            (75, (0, 1), "high"),
-            (75, (1, 1), None),
-        ):
-            action = reference(stop(minute, score, bench=[]))
-            self.assertEqual(action.get("press"), expected)
-        level = stop(75, (1, 1), bench=[], plan=dict(press="low"))
-        self.assertEqual(reference(level), dict(stop="x@75", press="balanced"))
+    def test_press_switches_at_75_regardless_of_score(self):
+        for score in ((1, 0), (1, 1), (0, 1)):
+            with self.subTest(score=score):
+                for minute in (45, 60, 74):
+                    self.assertEqual(
+                        reference(stop(minute, score, bench=[])),
+                        dict(stop=f"x@{minute}", hold=True),
+                    )
+                self.assertEqual(
+                    reference(stop(75, score, bench=[])),
+                    dict(stop="x@75", press="high"),
+                )
+                late = stop(84, score, bench=[], plan=dict(press="high"))
+                self.assertEqual(reference(late), dict(stop="x@84", hold=True))
+
+    def test_press_change_can_coincide_with_substitutions(self):
+        self.assertEqual(
+            reference(stop(75)), dict(stop="x@75", press="high", subs=[["a", "m"]])
+        )
 
     def test_substitutions(self):
         hold = dict(stop="x@60", hold=True)
@@ -72,7 +79,7 @@ class ReferenceTests(unittest.TestCase):
             for side, start in zip(("home", "away"), game["starting"], strict=True):
                 plans[game[side]] = start["plan"]
         plan = plans.pop("FUL")
-        self.assertEqual((plan["formation"], plan["press"]), ("4-5-1", "balanced"))
+        self.assertEqual((plan["formation"], plan["press"]), ("4-5-1", "low"))
         keys = ("formation", *TACTICS)
         for club, plan in plans.items():
             style = COACHES[league.sc.coaches[club]]
@@ -80,6 +87,7 @@ class ReferenceTests(unittest.TestCase):
 
     def test_versions_are_never_mixed(self):
         sc = Scenario(preset="smoke")
+        self.assertEqual(runner.manifest(sc, "adaptive", {})["reference"], 4)
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             old = partial(runner.manifest, reference=None)

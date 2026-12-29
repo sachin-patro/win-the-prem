@@ -10,8 +10,8 @@ from .football import hold, opening
 
 # Bump when a decision below changes. Manifests record it, so seasons scored
 # against different reference managers are never mixed.
-REFERENCE = 3
-PLAN = ("4-5-1", "balanced", "wide", "balanced", False)
+REFERENCE = 4
+PLAN = ("4-5-1", "low", "wide", "balanced", False)
 TIREDNESS = 0.55  # Same discount that opening() uses to rotate the XI.
 UPGRADE = 2
 BID = 0.9  # Share of the asking price in a first bid.
@@ -54,13 +54,8 @@ def substitutions(obs):
 
 
 def press(obs):
-    """Drop off to protect a late lead and press high to chase a late goal."""
-    us, them = obs["score"]
-    if obs["minute"] >= 60 and us > them:
-        return "low"
-    if obs["minute"] >= 75 and us < them:
-        return "high"
-    return "balanced"
+    """Save energy for a high press in the final 15 minutes."""
+    return "high" if obs["minute"] >= 75 else PLAN[1]
 
 
 def lineup(ratings, shape):
@@ -161,8 +156,9 @@ def reference(obs):
     if obs["phase"] == "prematch":
         return opening(obs, coach=PLAN)
     changes = {}
-    if obs["plan"]["press"] != press(obs):
-        changes["press"] = press(obs)
+    target = press(obs)
+    if obs["plan"]["press"] != target:
+        changes["press"] = target
     if subs := substitutions(obs):
         changes["subs"] = subs
     return dict(stop=obs["stop"], **changes) if changes else hold(obs)
