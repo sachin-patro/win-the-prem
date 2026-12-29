@@ -21,6 +21,9 @@ class ViewerTests(unittest.TestCase):
             root = Path(temp)
             report = evaluate(root, [Scenario()], "strongest")
             page = render(root).read_text()
+            repo = Path(__file__).resolve().parents[1]
+            for name in ("LICENSE", "prem/web/archivo-LICENSE.txt"):
+                self.assertIn((repo / name).read_text(), page)
             for marker in ("__SCRIPT__", "__STYLE__", "__BUNDLE__", "__FONT"):
                 self.assertNotIn(marker, page)
             encoded = re.search(r'atob\(\s*["\x27]([a-zA-Z0-9+/=]+)', page)[1]

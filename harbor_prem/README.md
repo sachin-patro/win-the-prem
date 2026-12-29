@@ -52,6 +52,15 @@ needs an external model should call it from the host. The supplied host
 agents require this checkout on the Python import path, which the launcher
 sets automatically.
 
+Task v8 packages the same engine and scenario for the episode and verifier.
+The default 2026/27 task includes the five season CSVs in both copies.
+Use `--roster simulated` to generate squads and fixtures without those files.
+Only the verifier carries the replay viewer and Archivo fonts. Keep the
+included MIT license and third-party notices with the task.
+
+The task release is version 8.0.0. The manager protocol is `harbor-v8`.
+The engine records its own version in each run manifest.
+
 ## Edit the manager brief
 
 [BRIEF.md](../prem/manager_docs/BRIEF.md) is the shared assignment template.
@@ -66,7 +75,7 @@ the reference files from that task. Local model runs use the same materials.
 The structured adapters request one JSON reply per call. The shell
 agent sees the commands for interacting with the workspace instead.
 
-Task v7 includes the full [manager’s notebook](../manager-notebook.md)
+The manager receives the full [manager’s notebook](../manager-notebook.md)
 in `notebook_text` every turn. To add a reminder, send
 `{"turn":2,"notebook":{"op":"append","text":"Check fitness."}}` with the
 current turn. The new text appears alongside the receipt in the next prompt.
