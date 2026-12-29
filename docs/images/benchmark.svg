@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 314" role="img" aria-labelledby="title description">
+  <title id="title">How Win the Prem works</title>
+  <desc id="description">The agent sends team selections and tactics to a simulated league and receives match updates. Across three paired seasons of 38 matches, the score is the mean difference in league points from the baseline.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #172d35; font-size: 18px }
+    .heading { font-size: 25px; font-weight: 700; letter-spacing: -.6px }
+    .label { font-size: 17px; font-weight: 600; fill: #124db6 }
+    .footer { font-size: 18px; fill: white; font-weight: 600 }
+    .small { font-size: 16px; fill: #435c5e }
+    .blue { stroke: #124db6; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <defs>
+    <pattern id="turf" width="60" height="12" patternUnits="userSpaceOnUse"><path fill="#ffffff" opacity=".045" d="M0 0H30V12H0Z"/></pattern>
+    <circle id="player" r="6.5" fill="#2360ed" stroke="white" stroke-width="2"/>
+    <path id="opponent" d="M-4-4 4 4M4-4-4 4" fill="none" stroke="#ffdd8a" stroke-width="3.3" stroke-linecap="round"/>
+    <path id="arrow" d="M0 0H186m-8-7 8 7-8 7" class="blue"/>
+    <path id="next" d="M0 0h32m-7-6 7 6-7 6" stroke="#f5c45a" fill="none" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="box"><path d="M0 35H42V115H0M0 55H15V95H0M42 59Q58 75 42 91"/><circle cx="30" cy="75" r="1.5" fill="#d1e7d4" stroke="none"/></g>
+    <clipPath id="frame"><rect width="900" height="314" rx="15"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="900" height="314" fill="#f7f7f0"/>
+    <!-- A blue home shirt and the decisions the agent controls. -->
+    <g transform="translate(34 37)">
+      <path d="M0 8 13 0Q21 8 29 0L42 8 36 20 31 17V42H11V17L6 20Z" fill="#1451c4" stroke="#0b3b9b" stroke-linejoin="round" stroke-width="1.6"/>
+      <path d="M13 0Q21 13 29 0M2 11l8 5m30-5-8 5" stroke="white" fill="none" stroke-width="2"/>
+      <circle cx="25" cy="15" r="2.2" fill="#ffd269"/>
+      <text class="heading" x="57" y="30">Your agent</text>
+    </g>
+    <g class="blue" transform="translate(43 109)">
+      <rect x="1" y="-1" width="19" height="21" rx="3"/><rect x="6" y="-4" width="9" height="5" rx="1.5" fill="#f7f7f0"/>
+      <path d="m6 10 3 3 6-7M0 48h20l-5-5m5 15H0l5 5M15 89q-8-5-10 2v6q0 6-4 7h18m-18-9h10"/>
+    </g>
+    <text x="84" y="125">Pick the XI</text>
+    <text x="84" y="169">Make substitutions</text>
+    <text x="84" y="213">Buy and sell players</text>
+    <!-- Each decision advances the simulation. -->
+    <g text-anchor="middle">
+      <text class="label" x="380" y="84">Lineup &amp; tactics</text>
+      <use href="#arrow" transform="translate(287 101)"/>
+      <use href="#arrow" transform="translate(473 160) rotate(180)"/>
+      <text class="label" x="380" y="190">Match updates</text>
+    </g>
+    <g transform="translate(510 21)">
+      <rect width="360" height="180" rx="10" fill="#115947"/>
+      <rect width="360" height="180" rx="10" fill="url(#turf)"/>
+      <g transform="translate(15 15)" fill="none" stroke="#d1e7d4" stroke-opacity=".65" stroke-width="1.4">
+        <rect width="330" height="150"/><path d="M165 0v150"/><circle cx="165" cy="75" r="26"/><circle cx="165" cy="75" r="2" fill="#d1e7d4"/>
+        <use href="#box"/><use href="#box" transform="translate(330 0) scale(-1 1)"/>
+        <path d="M0 65h-6v20h6M330 65h6v20h-6"/>
+      </g>
+      <use href="#player" x="32" y="90"/>
+      <use href="#player" x="96" y="31"/><use href="#player" x="81" y="69"/><use href="#player" x="81" y="112"/><use href="#player" x="96" y="148"/>
+      <use href="#player" x="126" y="90"/><use href="#player" x="155" y="53"/><use href="#player" x="155" y="126"/>
+      <use href="#player" x="213" y="34"/><use href="#player" x="223" y="88"/><use href="#player" x="211" y="145"/>
+      <use href="#opponent" x="329" y="90"/>
+      <use href="#opponent" x="271" y="41"/><use href="#opponent" x="278" y="73"/><use href="#opponent" x="277" y="107"/><use href="#opponent" x="269" y="136"/>
+      <use href="#opponent" x="185" y="44"/><use href="#opponent" x="205" y="71"/><use href="#opponent" x="206" y="112"/><use href="#opponent" x="181" y="143"/>
+      <use href="#opponent" x="123" y="61"/><use href="#opponent" x="111" y="111"/>
+      <g stroke="white" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path stroke-dasharray="4 5" d="M138 86Q184 95 203 45M225 32Q270 11 306 55"/>
+        <path d="M194 49l9-4 3 10M296 52l10 3-1-10"/>
+      </g>
+    </g>
+    <text class="small" text-anchor="middle" x="690" y="228">Chelsea against 19 scripted clubs</text>
+    <path d="M0 252h900v62H0Z" fill="#112f36"/>
+    <g text-anchor="middle">
+      <text class="footer" x="102" y="290">38 matches</text>
+      <use href="#next" x="188" y="284"/>
+      <text class="footer" x="364" y="290">3 pairs of seasons</text>
+      <use href="#next" x="503" y="284"/>
+      <text class="footer" x="712" y="290">Average points above baseline</text>
+    </g>
+  </g>
+</svg>
