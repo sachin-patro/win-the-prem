@@ -4,8 +4,18 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass
 from random import Random
 
-from . import VERSION, config, fixtures, match, positions, reports, rosters
-from .config import CLUBS, COACHES, FATIGUE, SHAPES, SQUAD, TACTICS
+from . import VERSION, config, fixtures, market, match, positions, reports, rosters
+from .config import (
+    BUDGETS,
+    CLUBS,
+    COACHES,
+    FATIGUE,
+    MANAGED_BUDGET,
+    MARKET,
+    SHAPES,
+    SQUAD,
+    TACTICS,
+)
 from .football import check_selection, fields, opening, player, require, squad
 
 PRESETS = ("standard", "thin", "congested", "smoke", "single")
@@ -14,6 +24,9 @@ SHORT = tuple(range(31, 37))
 DEVELOPMENT = tuple(range(1, 11))
 HELD_OUT = tuple(range(1001, 1011))
 PANEL = ("ARS", "FUL", "IPS")
+# Market 1 offers each club six generated players. Market 2 trades real players
+# between the 2026/27 clubs.
+SHOP, LEAGUE_MARKET = 1, 2
 
 
 @dataclass(frozen=True)
@@ -22,13 +35,14 @@ class Scenario:
     club: str = "FUL"
     preset: str = "standard"
     control: str = "full"
-    budget: int = SQUAD["budget"]
+    budget: int | None = None
     depth: int | None = None
     injury: bool = False
     noisy: bool = False
     roster: str = "simulated"
     coaches: dict | None = None
     calendar: int | None = None
+    market: int | None = None
 
     @property
     def setup_seed(self):
@@ -48,6 +62,16 @@ class Scenario:
             type(self.calendar) is int and self.calendar in (1, default),
             "Unknown calendar for roster",
         )
+        newest = LEAGUE_MARKET if self.calendar == fixtures.CALENDAR else SHOP
+        if self.market is None:
+            object.__setattr__(self, "market", newest)
+        require(
+            type(self.market) is int and self.market in (SHOP, newest),
+            "Unknown transfer market for calendar",
+        )
+        if self.budget is None:
+            budget = MANAGED_BUDGET if self.market == LEAGUE_MARKET else SQUAD["budget"]
+            object.__setattr__(self, "budget", budget)
         if self.coaches is None:
             object.__setattr__(
                 self,
@@ -91,14 +115,24 @@ class Scenario:
         return {"single": 1, "smoke": 2}.get(self.preset, 38)
 
     @property
+    def windows(self):
+        """Weeks that open with a transfer decision for the manager."""
+        if self.market == SHOP or self.control in ("prematch", "live"):
+            return ()
+        return tuple(w for w in market.WEEKS if w <= self.weeks)
+
+    @property
     def short(self):
         return SHORT if self.preset == "congested" else ()
 
     def manifest(self, *, engine=VERSION):
         require(engine in config.ENGINE_CONFIG, "Unknown match engine")
         settings = asdict(self)
-        del settings["calendar"]
+        del settings["calendar"], settings["market"]
         extra = {}
+        # Runs without this field used the generated shop.
+        if self.market == LEAGUE_MARKET:
+            extra.update(market=LEAGUE_MARKET, ages_sha256=market.ages_id())
         if self.calendar == fixtures.CALENDAR:
             extra.update(
                 fixtures_sha256=fixtures.SHA256,
@@ -186,10 +220,27 @@ class League:
                 for c in self.clubs
             }
         )
+        trading = scenario.market == LEAGUE_MARKET
         self.budgets = {
-            c: scenario.budget if c == self.club else SQUAD["budget"]
+            c: scenario.budget
+            if c == self.club
+            else BUDGETS[c]
+            if trading
+            else SQUAD["budget"]
             for c in self.clubs
         }
+        self.limits = {}
+        self.moved = set()  # players who changed clubs this season
+        if trading:
+            ages = market.ages()
+            for pool in self.squads.values():
+                for i, p in pool.items():
+                    p["age"] = ages[i]
+            # A club that starts above the limit can stay there.
+            self.limits = {
+                c: max(MARKET["squad"], market.seniors(pool))
+                for c, pool in self.squads.items()
+            }
         self.week = 1
         self.current = None
         self.results = []
@@ -201,6 +252,8 @@ class League:
         self.minutes = {i: 0 for i in self.squads[self.club]}
         self.starts = {i: 0 for i in self.minutes}
         self.games = {}
+        self.window = None
+        self.open_window()
 
     @property
     def done(self):
@@ -209,7 +262,25 @@ class League:
     def pairing(self, c):
         return next(g for g in self.calendar[self.week - 1] if c in g)
 
+    def table(self):
+        return standings(self.results, self.clubs)
+
+    def open_window(self):
+        self.window = None
+        if self.sc.market == SHOP or self.done or self.week not in market.WEEKS:
+            return
+        self.window = market.Window(self, managed=self.week in self.sc.windows)
+        if not self.window.managed:
+            self.window.finish()
+
+    @property
+    def deciding(self):
+        """The manager still has a transfer decision before this week's match."""
+        return self.window is not None and not self.window.closed
+
     def market(self, c):
+        if self.sc.market == LEAGUE_MARKET:
+            return {}
         if self.week not in (1, 20) or (
             c == self.club and self.sc.control in ("prematch", "live")
         ):
@@ -276,7 +347,7 @@ class League:
                 obs["minute"],
             ]
             return obs
-        table = standings(self.results, self.clubs)
+        table = self.table()
         summary = dict(
             club=self.club,
             week=self.week,
@@ -295,6 +366,18 @@ class League:
             )
         h, a = self.pairing(self.club)
         rival = a if self.club == h else h
+        if self.deciding:
+            return deepcopy(
+                dict(
+                    phase="window",
+                    opponent=rival,
+                    home=h == self.club,
+                    squad=list(self.squads[self.club].values()),
+                    remaining_fixtures=self.remaining_fixtures(),
+                    window=self.window.view(),
+                    **summary,
+                )
+            )
         style = self.sc.coaches[rival]
         rng = Random(f"{self.sc.setup_seed}:report:{self.week}")
         if self.sc.noisy and rng.random() < 0.45:
@@ -306,6 +389,10 @@ class League:
             route=COACHES[style][2],
         )
         summary.update(self.preview(self.club))
+        if self.sc.market == LEAGUE_MARKET:
+            del summary["market"]
+            if self.window:
+                summary["window"] = dict(results=self.window.results)
         if self.sc.roster == rosters.SEASON:
             summary["roster"] = (
                 "2026/27 GW16. FC 27 base ratings out of 99. Estimated reserves and generated players are labeled."
@@ -382,8 +469,16 @@ class League:
             )
         )
 
+    def submit_window(self, action):
+        require(self.deciding, "Not a transfer decision")
+        self.window.submit(action)
+        return self.observe()
+
     def submit_matchweek(self, plan):
-        require(not self.done and self.current is None, "Not a matchweek decision")
+        require(
+            not self.done and self.current is None and not self.deciding,
+            "Not a matchweek decision",
+        )
         self.validate_plan(self.club, plan)
         self.current = self.kickoff(*self.pairing(self.club), plan)
         return self.observe()
@@ -431,8 +526,14 @@ class League:
             ]
 
         for role in min(map(missing, SHAPES.values()), key=len):
-            pid = f"{c}Y{len(pool)}"
+            n = len(pool)
+            # Sales can shrink a squad below an earlier call-up's number.
+            while any(f"{c}Y{n}" in squad for squad in self.squads.values()):
+                n += 1
+            pid = f"{c}Y{n}"
             pool[pid] = player(self.sc.setup_seed, pid, role, self.clubs[c][1] - 16)
+            if self.sc.market == LEAGUE_MARKET:
+                pool[pid]["age"] = 18
             if self.sc.roster == rosters.SEASON:
                 rosters.generated_profile(pool[pid])
             if c == self.club:
@@ -470,7 +571,7 @@ class League:
                 (
                     i
                     for i in self.starts
-                    if not pool[i]["out"] and pool[i]["role"] != "G"
+                    if i in pool and not pool[i]["out"] and pool[i]["role"] != "G"
                 ),
                 key=lambda i: -self.starts[i],
             )[:5]
@@ -484,7 +585,8 @@ class League:
             games=list(self.games.values()),
             news=self.news,
             transfers=[s for s in self.signings if s["week"] == self.week],
-            table=standings(self.results, self.clubs),
+            table=self.table(),
         )
         self.games = {}
         self.week += 1
+        self.open_window()

@@ -5,7 +5,7 @@ import os
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from .brief import BRIEF, REPLY, assignment, model_prompt, references
+from .brief import REPLY, assignment, model_prompt, references, template
 from .decisions import InvalidReply
 from .football import require
 from .notebook import DOCUMENT, MAX_NOTE, POLICY, request
@@ -51,7 +51,7 @@ class Model:
         self.metadata = dict(
             model=model,
             player_ids=PLAYER_IDS,
-            prompt=model_prompt(BRIEF, references(), self.reply),
+            prompt=model_prompt(template(), references(), self.reply),
             context="one observation + full notebook + last note + requested results at this stop + most recent rejection",
             memory=POLICY.copy(),
             max_note=MAX_NOTE,
@@ -59,10 +59,10 @@ class Model:
             tools=[DOCUMENT],
             endpoint=self.endpoint if not client and model != "offline" else "offline",
         )
-        # The frozen prompt template stays identical across clubs in a panel.
-        # The manifest already records the club, roster and number of matches.
-        self.prompt = self.metadata["prompt"].replace(
-            BRIEF, "Manage the current match. Make one decision at this stop.", 1
+        self.prompt = model_prompt(
+            "Manage the current match. Make one decision at this stop.",
+            references(),
+            self.reply,
         )
         self.reset()
 
@@ -76,7 +76,11 @@ class Model:
 
     def set_scenario(self, sc):
         self.reset()
-        self.prompt = self.metadata["prompt"].replace(BRIEF, assignment(sc), 1)
+        rules = references(sc.market)
+        # The recorded template stays identical across clubs in a panel. The
+        # manifest already records the club, roster and number of matches.
+        self.metadata["prompt"] = model_prompt(template(sc.market), rules, self.reply)
+        self.prompt = model_prompt(assignment(sc), rules, self.reply)
 
     def set_task(self, brief, rules):
         self.reset()

@@ -11,11 +11,12 @@ from prem.model import Model, fake_client
 from prem.numbers import SquadNumbers
 from prem.runner import decide, lines, replay, run, scripted
 from prem.viewer import season
+from tests.support import kickoff
 
 
 class NumberTests(unittest.TestCase):
     def test_market_callup_and_subs(self):
-        obs = League(Scenario(club="CHE", roster="2026-27")).observe()
+        obs = League(Scenario(club="CHE", roster="2026-27", market=1)).observe()
         codes = SquadNumbers()
         view = codes.observe(obs)
         self.assertEqual([p["id"] for p in view["squad"]], list(map(str, range(1, 30))))
@@ -45,7 +46,7 @@ class NumberTests(unittest.TestCase):
                 codes.decode(dict(xi=[bad]))
 
     def test_duplicate_numbers_need_correction(self):
-        league = League(Scenario(club="CHE", roster="2026-27"))
+        league = kickoff()
         obs = league.observe()
         seen = []
 
@@ -86,7 +87,7 @@ class NumberTests(unittest.TestCase):
         self.assertNotRegex(json.dumps(retry), r"P[0-9]{4,}")
 
     def test_unavailable_starter_and_reserve_are_named(self):
-        league = League(Scenario(club="CHE", roster="2026-27"))
+        league = kickoff()
         squad = league.squads["CHE"]
         for p in squad.values():
             if p["name"] in ("Reece James", "Cole Palmer"):

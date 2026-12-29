@@ -55,15 +55,15 @@ class ViewerTests(unittest.TestCase):
                 self.assertEqual(game["score"], [goals.count(0), goals.count(1)])
 
     def test_each_decision_shows_the_notebook_at_that_moment(self):
-        """A kickoff entry appears from that decision on, beside the agent's thinking."""
+        """An entry in the first window appears from that decision on, beside the agent's thinking."""
 
         def client(body):
             reply = fake_client(body)
             message = reply["choices"][0]["message"]
             message["reasoning"] = "Their left side looks weak."
             state = json.loads(body["messages"][-1]["content"])
-            kickoff = state["observation"]["phase"] == "prematch"
-            if kickoff and not state.get("notebook_results"):
+            deciding = state["observation"].get("window", {}).get("stage") == "enter"
+            if deciding and not state.get("notebook_results"):
                 entry = dict(op="append", text="Attack their left.")
                 message["content"] = json.dumps(dict(notebook=entry))
             return reply
@@ -90,10 +90,33 @@ class ViewerTests(unittest.TestCase):
             for reply in d["notebook"]["replies"]:
                 self.assertEqual(reply["reasoning"], "Their left side looks weak.")
         # The page uses the squad numbers that the agent saw.
-        seen = first["observation"]
-        offered = {p["id"] for p in seen["squad"] + seen["market"]}
-        self.assertLessEqual(set(first["action"]["xi"]), offered)
-        self.assertEqual(set(first["slots"].values()), set(first["action"]["xi"]))
+        kickoff = next(d for d in later if d["observation"]["phase"] == "prematch")
+        squad = {p["id"] for p in kickoff["observation"]["squad"]}
+        self.assertLessEqual(set(kickoff["action"]["xi"]), squad)
+        self.assertEqual(set(kickoff["slots"].values()), set(kickoff["action"]["xi"]))
+
+    def test_transfers_list_every_deal_of_the_managed_club(self):
+        with TemporaryDirectory() as temp:
+            result = run(Scenario(club="CHE", roster="2026-27"), root=temp)
+            windows = data(Path(temp) / result["run"])["run"]["transfers"]
+        self.assertEqual([w["week"] for w in windows], [1, 20])
+        made = [s for s in result["signings"] if "CHE" in (s["club"], s["seller"])]
+        shown = [d for w in windows for d in w["deals"]]
+        self.assertEqual(
+            [(d["name"], d["fee"], d["kind"] == "buy") for d in shown],
+            [(s["name"], s["fee"], s["club"] == "CHE") for s in made],
+        )
+        for w in windows:
+            change = sum(d["fee"] * (1, -1)[d["kind"] == "buy"] for d in w["deals"])
+            self.assertEqual(w["after"] - w["before"], change)
+            names = {d["name"] for d in w["deals"]}
+            self.assertTrue(names.isdisjoint(t["name"] for t in w["missed"]))
+            self.assertTrue(w["missed"])
+            for d in w["deals"]:
+                self.assertEqual(d["matches"], 39 - w["week"])
+                self.assertLessEqual(d["starts"], d["matches"])
+                self.assertLessEqual(d["fee"], d["price"] * 1.1 + 1)
+        self.assertTrue(any(d["starts"] for d in shown))
 
     def test_crests_are_optional_and_cached(self):
         svg = b'<svg xmlns="http://www.w3.org/2000/svg"/>'

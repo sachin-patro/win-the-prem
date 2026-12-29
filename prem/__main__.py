@@ -84,7 +84,11 @@ def scenario_args(cmd, *, evaluation=False):
     cmd.add_argument("--preset", choices=PRESETS, default="standard")
     cmd.add_argument("--control", choices=CONTROLS, default="full")
     cmd.add_argument("--depth", type=int)
-    cmd.add_argument("--budget", type=int, default=45)
+    cmd.add_argument(
+        "--budget",
+        type=int,
+        help="Transfer money in £m (default 100 with 2026-27 squads, 45 with simulated)",
+    )
     cmd.add_argument("--noisy", action="store_true")
     cmd.add_argument("--injury", action="store_true")
     cmd.add_argument("--root", default="runs")

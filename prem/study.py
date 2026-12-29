@@ -47,9 +47,14 @@ def check_protocol(root, scenario=None):
                 require(
                     all(
                         info.get(k) == expected.get(k)
-                        for k in ("calendar", "fixtures_sha256", "seed_policy")
+                        for k in (
+                            "calendar",
+                            "market",
+                            "fixtures_sha256",
+                            "seed_policy",
+                        )
                     ),
-                    "Different calendar or seed policy. Use a fresh results directory.",
+                    "Different calendar, transfer market or seed policy. Use a fresh results directory.",
                 )
 
 
@@ -281,7 +286,7 @@ def write_report(root, result):
                     f"### {label.title()} · {name}",
                     "",
                     f"{stats['p']} played · rank {stats['rank']} · {stats['pts']} pts · {stats['gd']:+} GD · "
-                    f"{stats['w']}W {stats['d']}D {stats['l']}L · £{r['spend']}m spent",
+                    f"{stats['w']}W {stats['d']}D {stats['l']}L · £{r['spend']}m net spend",
                     "",
                     f"{r['decisions']} committed decisions · {r['attempts']} manager attempts · {r['invalid']} rejected · "
                     f"valid on first attempt {first_pass(r)} · {usage}",
@@ -423,6 +428,9 @@ def batch(root, scenarios, manager, models, budget, resume):
         folders[model] = folder
         check_protocol(folder, scenarios[0])
         policy = controller(manager, model, budget)
+        if hasattr(policy, "set_scenario"):
+            # The prompt explains the transfer market, which every season shares.
+            policy.set_scenario(scenarios[0])
         metadata = getattr(policy, "metadata", {})
         plans[model] = [
             (

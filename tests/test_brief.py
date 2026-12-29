@@ -32,7 +32,7 @@ class BriefTests(unittest.TestCase):
                 docs = "".join(
                     (task / "environment" / name).read_text() for name in REFERENCES
                 )
-                self.assertEqual(docs.strip(), references())
+                self.assertEqual(docs.strip(), references(sc.market))
                 for factory in (Model, Codex):
                     local = factory()
                     local.set_scenario(sc)
@@ -40,7 +40,7 @@ class BriefTests(unittest.TestCase):
                     host.set_task(brief, docs)
                     self.assertEqual(local.prompt, host.prompt)
                     self.assertTrue(host.prompt.startswith(assignment(sc)))
-                    self.assertIn(references(), host.prompt)
+                    self.assertIn(references(sc.market), host.prompt)
                     self.assertNotIn("play.py", host.prompt)
                     self.assertNotRegex(
                         (text + host.prompt).lower(),

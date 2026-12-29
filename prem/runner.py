@@ -10,7 +10,7 @@ from . import VERSION
 from .decisions import MAX_ATTEMPTS, AttemptsExhausted, decide, diagnostics
 from .decisions import scripted as scripted
 from .football import hold, opening, require
-from .league import SHORT, League, Scenario, standings
+from .league import SHOP, SHORT, League, Scenario, standings
 from .notebook import JOURNAL, LEGACY_POLICY, ON_DEMAND_POLICY, POLICY, Notebook, stamp
 from .numbers import PLAYER_IDS, SquadNumbers
 from .reference import REFERENCE
@@ -39,6 +39,8 @@ def lines(path):
 
 
 def strongest(obs, error):
+    if obs["phase"] == "window":
+        return dict(week=obs["week"], enter=False)
     return opening(obs, strongest=True) if obs["phase"] == "prematch" else hold(obs)
 
 
@@ -69,6 +71,8 @@ def manifest(
 
 
 def commit(league, obs, action):
+    if obs["phase"] == "window":
+        return league.submit_window(action)
     if obs["phase"] == "prematch":
         return league.submit_matchweek(action)
     return league.submit_touchline_action(action)
@@ -85,10 +89,14 @@ def recover_tail(path):
             journal.truncate(end)
 
 
-def replay(folder, verify=True, *, notebook=None):
+def replay(folder, verify=True, *, notebook=None, numbers=None):
+    """Rebuild a run from its decisions. A given notebook and squad numbers are
+    left as the run had them, so a resumed manager sees the same references."""
     folder = Path(folder)
     info = read(folder / "manifest.json")
-    sc = Scenario(calendar=info["calendar"], **info["settings"])
+    sc = Scenario(
+        calendar=info["calendar"], market=info.get("market", SHOP), **info["settings"]
+    )
     legacy = "observation_protocol" not in info
     require(
         info["attempts"] in (2, MAX_ATTEMPTS)
@@ -111,9 +119,8 @@ def replay(folder, verify=True, *, notebook=None):
         "Incompatible memory policy",
     )
     book = notebook or (Notebook(folder, sc, policy=memory) if memory else None)
-    numbers = (
-        SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
-    )
+    if numbers is None and info["controller"].get("player_ids") == PLAYER_IDS:
+        numbers = SquadNumbers()
     league = League(sc, engine=info["engine"])
     obs = league.observe()
     weeks = iter(lines(folder / "matches.jsonl"))
@@ -130,7 +137,8 @@ def replay(folder, verify=True, *, notebook=None):
                 obs["last_match"].pop("totals")
                 obs["last_match"].pop("recent_minutes")
         require(obs == row["observation"], "Divergent observation")
-        if book and numbers and obs["phase"] == "prematch":
+        # Numbers follow what the manager was shown, and delegated stops were not.
+        if numbers and row.get("source") != "adaptive":
             numbers.observe(obs)
         week = league.week
         if memory:
@@ -226,11 +234,14 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
     if "memory" in info["controller"]:
         require(info["controller"]["memory"] == POLICY, "Incompatible memory policy")
         book = Notebook(folder, sc)
+    numbers = (
+        SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
+    )
     pending = folder / "pending.json"
     rejected = []
     if resume:
         require(info == read(folder / "manifest.json"), "Incompatible run")
-        league = replay(folder, verify=False, notebook=book)
+        league = replay(folder, verify=False, notebook=book, numbers=numbers)
         rows = list(lines(folder / "decisions.jsonl"))
         last = read(folder / "result.json") if (folder / "result.json").exists() else {}
         # If a process died between committing the choice and removing the
@@ -260,13 +271,6 @@ def run(sc, manager="adaptive", controller=None, root="runs", resume=False, limi
         if book:
             (folder / JOURNAL).touch()
             book.publish()
-    numbers = (
-        SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
-    )
-    if numbers:
-        for row in rows:
-            if sc.control != "prematch" or row["observation"]["phase"] == "prematch":
-                numbers.observe(row["observation"])
     obs = league.observe()
     failure = failure_type = None
     recover_tail(folder / TRACE)

@@ -91,7 +91,18 @@ def check(page, root):
 
         # What the agent wrote is shown as text.
         open_replay(agent, "#match-1")
-        kickoff = page.locator("article").first
+        window = page.locator("article").first
+        assert "Entered the transfer market" in window.text_content()
+        window.get_by_role("button", name="What it saw", exact=True).click()
+        assert "Transfer budget" in window.locator(".panel").text_content()
+        bids = page.locator("article").nth(1).text_content()
+        assert "asking price" in bids and "accepted £" in bids
+        open_replay(agent, "#transfers")
+        assert "Before match 1" in page.locator(".window").text_content()
+        assert page.locator(".deal").count()
+        follow("See its decisions")
+        page.wait_for_selector(".story")
+        kickoff = page.locator("article").filter(has_text="Before kickoff").first
         text = kickoff.text_content()
         for words in ("Short reason", "Notebook", "Its first answer was rejected"):
             assert words in text, words

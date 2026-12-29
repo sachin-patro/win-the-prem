@@ -17,11 +17,14 @@ python3 -m prem view runs/touchline
 python3 -m prem view runs/panel --pair 3 --output runs/third.html
 ```
 
-Open the printed path in a browser. The file works offline and has two pages.
+Open the printed path in a browser. The file works offline.
 
 **Season** shows total points against the baseline manager, the run date, cost
 and rejected answers, and every match with the agent's plan before kickoff and
 the changes it made. Filter the matches by won, drawn or lost.
+
+**Transfers** is a tab beside the season. It lists each window's budget and deals.
+Older runs and simulated squads have no market, so they have no tab.
 
 **Match** tells the match in order, in two columns. The left shows what happened
 in each stretch of play. The right shows what the manager decided next, its

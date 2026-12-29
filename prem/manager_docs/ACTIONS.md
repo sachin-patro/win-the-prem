@@ -8,7 +8,7 @@ Copy the week and stop from your observation.
 ## Before kickoff (`prematch`)
 
 Include `week`, `formation`, `xi`, `bench`, `press`, `route`, `cover` and
-`outlet`. Optionally include `sign` with one affordable market number.
+`outlet`.{{signing}}
 
 - Pick 11 available players, including one G. The formation gives the exact
   D, M and F counts in order. Choose `4-3-3`, `4-4-2` or `4-5-1`.

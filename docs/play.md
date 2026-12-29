@@ -31,8 +31,9 @@ python3 -m prem view runs/current-study
 
 In season and evaluation prompts, each player's `id` is a short squad number.
 The simulator assigns numbers in roster order. These are simulated numbers,
-which may differ from official shirts. Offers and call-ups get new numbers.
-A signing keeps the number shown on the market. Use these same numbers in
+which may differ from official shirts. Call-ups get new
+numbers. In a transfer window, players at other clubs have market ids such as
+`m12` and get a squad number when they join. Use the squad numbers in
 the lineup, on the bench and in substitutions. Match events mark opposing
 players with `opp`. The Python league API and replay journals retain the
 original IDs so existing results remain reproducible.
@@ -47,7 +48,7 @@ python3 -m prem evaluate --manager codex --roster 2026-27 --club CHE --preset sm
 The [frozen GW16 dataset](../prem/data/README.md) contains 580 players across
 20 clubs. Standard uses each club's entire included squad. Thin keeps 16
 for the managed club. `--depth` can cap that squad down to 15. All teams start
-fresh. Transfers and emergency youth players are generated.
+fresh. Transfers are simulated and emergency youth players are generated.
 
 **544 players use EA Sports FC 27 base ratings.** The remaining 36 use
 position-specific reserve medians, marked with an asterisk in the squad
@@ -74,15 +75,24 @@ actions and rebuilds the match log. Replay checks observations, matches,
 signings and the table without invoking a manager.
 
 The Python interface is `prem.league.League(Scenario(...))`. Call `observe()`,
-then `submit_matchweek(plan)` or `submit_touchline_action(action)`. Each
+then the method for its `phase`, which is `submit_window(action)`,
+`submit_matchweek(plan)` or `submit_touchline_action(action)`. Each
 submission returns the next observation. Rejected actions raise
 `prem.football.Invalid` without moving time. The runner keeps play paused while you
 correct a rejected submission, up to ten total attempts. Enter accepts the suggested JSON in human
-mode. At kickoff submit week, optional sign ID, xi, bench, formation
+mode. At kickoff submit week, xi, bench, formation
 (4-3-3, 4-4-2, 4-5-1), press (low/balanced/high), route (central/wide/direct),
 cover (left/center/right/balanced) and outlet (boolean). At a stop send its
 stop ID and any changes or hold. Match scores are us first. Events use 0 for
 home and 1 for away. Entry counts use the defending side's perspective.
+
+With the 2026/27 roster, [transfer windows](../prem/manager_docs/TRANSFERS.md)
+open before weeks 1 and 20. The manager is asked whether to enter, then gets
+up to three rounds to bid for players at the other 19 clubs and answer offers
+for its own. Fixed rules decide every deal, like a shop that hides its lowest
+price. Rival clubs trade by the same rules with [their own budgets](../prem/data/README.md#transfer-prices-and-budgets).
+With simulated squads, a kickoff plan in those weeks can instead include `sign`
+with one generated player from a short list.
 
 Engine 1.2 supports [named positions](../prem/manager_docs/ACTIONS.md#player-positions)
 at kickoff and during play. For example, `"slots":{"RB":"4"}` puts squad
@@ -93,7 +103,7 @@ are simulation assumptions. Player ratings stay unchanged.
 
 | Preset | Weeks | Difference from standard |
 | --- | --- | --- |
-| standard | 38 | Fulham, 24 players, £45m, normal scouting and availability, 34 fitness recovered per week |
+| standard | 38 | Fulham, 24 players, £45m (£100m with 2026/27 squads), normal scouting and availability, 34 fitness recovered per week |
 | thin | 38 | Managed club starts with 16 players |
 | congested | 38 | All teams recover 21 before weeks 31–36 |
 | smoke | 2 | Tool checks only |
@@ -101,7 +111,7 @@ are simulation assumptions. Player ratings stay unchanged.
 
 Use `--preset`, `--club`, `--depth` (15–30), `--budget` (£m), `--noisy`
 or `--injury` (a regular misses weeks 20–23). The default `--control full`
-includes recruitment in weeks 1 and 20. `live` excludes transfers,
+includes transfers in weeks 1 and 20. `live` excludes transfers,
 `prematch` also delegates stops to the adaptive script, and `scripted`
 delegates everything. All clubs use the same match rules. A low-rated youth
 player is called up only when injuries leave no legal formation.

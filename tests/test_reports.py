@@ -10,6 +10,7 @@ from prem.league import League, Scenario
 from prem.model import Model, fake_client
 from prem.notebook import DOCUMENT, JOURNAL
 from prem.runner import commit, encode, lines, replay, run, scripted
+from tests.support import kickoff
 from tests.test_notebook import tool
 
 
@@ -44,7 +45,7 @@ class ReportTests(unittest.TestCase):
         )
 
     def test_away_opener_counts_every_shot(self):
-        league = League(Scenario(roster="2026-27", club="CHE", seed=5))
+        league = kickoff(seed=5)
         obs = league.submit_matchweek(opening(league.observe(), strongest=True))
         while league.current:
             obs = league.submit_touchline_action(hold(obs))
@@ -58,7 +59,7 @@ class ReportTests(unittest.TestCase):
         game = next(
             g for g in league.last_week["games"] if g["id"] == report["fixture"]
         )
-        for key, team, total, recent in [("us", 1, 18, 3), ("them", 0, 9, 2)]:
+        for key, team, total, recent in [("us", 1, 19, 3), ("them", 0, 9, 2)]:
             self.assertEqual(last["recent"][key]["shots"], recent)
             self.assertEqual(report["totals"][key]["shots"], total)
             shots = [
@@ -69,7 +70,7 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(
                 report["totals"][key]["xg"], round(sum(e["xg"] for e in shots), 3)
             )
-        self.assertEqual(sum(e["kind"] == "shot" for e in report["events"]), 27)
+        self.assertEqual(sum(e["kind"] == "shot" for e in report["events"]), 28)
 
     def test_player_workloads_and_tactics_from_match_events(self):
         league = League(Scenario(roster="2026-27"))

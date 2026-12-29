@@ -22,7 +22,7 @@ An AI takes charge of a real 2026/27 squad for a simulated season.<br>Its score 
 
 ## How it works
 
-- **The AI runs one club.** It picks the team and tactics before each match, and can change them at half time, 60 and 75 minutes. It can sign a player in each of two transfer windows.
+- **The AI runs one club.** It picks the team and tactics before each match, and can change them at half time, 60 and 75 minutes. It has £100m and two transfer windows to buy and sell players with the other 19 clubs.
 - **Decisions add up.** Players tire, get injured and lose form, and transfer money runs out. The AI can keep a notebook to carry what it learns through the season.
 - **The baseline manager plays the same season.** It follows fixed rules, without AI. Same club, same fixtures, same random seed.
 - **Every match is simulated.** The squads and fixtures are real. The results are not.
