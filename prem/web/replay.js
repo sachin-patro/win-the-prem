@@ -48,15 +48,21 @@ const manager = () => esc(managers[run.manager] || run.label);
 const us = (g) => (g.away === club ? 1 : 0);
 const opponent = (g) => (us(g) ? g.home : g.away);
 const anyone = (g, id) => esc(g.starting[0].names?.[id] || g.starting[1].names?.[id] || id);
-const surname = (name) => name.split(" ").at(-1);
+const surname = (name) => name.match(/ ((?:van|de|dos|da|el|le) \S+)$/i)?.[1] || name.split(" ").at(-1);
 const at = (d) => d.observation.minute || 0;
-const live = (d) => d.observation.phase !== "prematch";
+const trading = (d) => d.observation.phase === "window";
+const kickingOff = (d) => d.observation.phase === "prematch";
+const live = (d) => !trading(d) && !kickingOff(d);
 
 // What a decision changed. Kickoff plans are compared with the last kickoff plan.
 
 const known = (d) => {
   const o = d.observation;
-  const people = [...(o.squad || []), ...(o.market || []), ...(o.xi || []), ...(o.bench || []), ...(o.forced || [])];
+  // A transfer window lists other clubs' players in rows.
+  const listed = Object.entries(o.window?.market?.clubs || {}).flatMap(([club, rows]) =>
+    rows.map((row) => ({ ...Object.fromEntries(o.window.market.columns.map((c, i) => [c, row[i]])), club })),
+  );
+  const people = [...listed, ...(o.squad || []), ...(o.market || []), ...(o.xi || []), ...(o.bench || []), ...(o.forced || [])];
   return new Map(people.map((p) => [String(p.id), p]));
 };
 const person = (people, id) => people.get(String(id)) || { name: String(id) };
@@ -66,7 +72,38 @@ function changed(d, before) {
   const keys = Object.keys(tactics).filter((k) => a[k] != null && (!old || a[k] !== old[k]));
   return { old, keys, subs: a.subs || [], sign: a.sign, moved: live(d) && a.slots ? 1 : 0 };
 }
+const money = (n) => `£${n}m`;
+const outcome = (r) => {
+  const name = `<b>${esc(r.name)}</b>`;
+  if (r.outcome === "Signed.") return `${name} signed from ${clubName(r.club)} for ${money(r.fee)}`;
+  if (r.outcome === "Sold.") return `${name} sold to ${clubName(r.club)} for ${money(r.fee)}`;
+  const who = r.kind === "buy" ? `${name}, ${money(r.bid)} bid to ${clubName(r.club)}` : `${name}, wanted by ${clubName(r.club)}`;
+  const reply = r.counter == null ? "" : r.kind === "buy" ? ` It would accept ${money(r.counter)}.` : ` It now offers ${money(r.counter)}.`;
+  return `${who}: ${lower(esc(r.outcome))}${reply}`;
+};
+const outcomes = (o) => (o.window?.results || []).map((r) => `<li>${outcome(r)}</li>`).join("");
+const offers = (o) => (o.window?.offers || []).map((x) => `${clubName(x.club)} offer ${money(x.offer)} for ${esc(x.name)}`);
+// Completed deals of the managed club in a match's transfer window.
+const deals = (w) =>
+  w.decisions
+    .filter((d) => !live(d))
+    .flatMap((d) => (d.observation.window?.results || []).filter((r) => r.fee != null))
+    .map((r) => `${r.kind === "buy" ? "Signed" : "Sold"} ${esc(surname(r.name))} for ${money(r.fee)}`);
+function tradeTitle(d) {
+  const a = d.action;
+  if (d.observation.window.stage === "enter") return a.enter ? "Entered the transfer market" : "Stayed out of the transfer market";
+  const people = known(d);
+  const names = (deals) => list(deals.map((x) => surname(person(people, x.id).name)));
+  const parts = [];
+  if (a.buy?.length) parts.push(`bid for ${names(a.buy)}`);
+  const accepted = (a.sell || []).filter((x) => x.accept);
+  const asked = (a.sell || []).filter((x) => x.ask != null);
+  if (accepted.length) parts.push(`agreed to sell ${names(accepted)}`);
+  if (asked.length) parts.push(`asked for more for ${names(asked)}`);
+  return parts.length ? capital(parts.join(", ")) : "Left the transfer market";
+}
 function title(d, before) {
+  if (trading(d)) return tradeTitle(d);
   const c = changed(d, before);
   const parts = c.keys.map((k) =>
     k === "formation" ? d.action[k] : k === "outlet" ? (d.action[k] ? "keep a forward up" : "everyone defends") : words[k][d.action[k]],
@@ -94,8 +131,8 @@ function index(weeks) {
       d.errors ||= [];
       // Older runs and saved situations list players without names.
       for (const p of [...(o.squad || []), ...(o.xi || []), ...(o.bench || []), ...(o.forced || [])]) p.name ||= anyone(w.game, p.id);
-      const before = live(d) ? undefined : kickoff;
-      if (!live(d)) kickoff = d;
+      const before = kickingOff(d) ? kickoff : undefined;
+      if (kickingOff(d)) kickoff = d;
       return { k, w, d, before, visit: d.notebook, title: title(d, before) };
     });
     const review = w.decisions.at(-1).review;
@@ -194,13 +231,14 @@ function matches() {
       if (!kept(w)) return "";
       const g = w.game;
       const result = letter(g);
-      const kickoff = w.steps[0].d;
+      const kickoff = w.decisions.find(kickingOff) || w.decisions[0];
+      const traded = deals(w);
       const rejected = w.steps.reduce((sum, s) => sum + s.rejected, 0);
       const did = moves(w);
       return `<a class="row" href="#match-${k + 1}"><span class="soft num">${k + 1}</span>${crest(opponent(g))}
       <span class="who">${clubName(opponent(g))} <span class="soft">${us(g) ? "away" : "home"}</span></span>
       <span class="result num"><b>${score(g)}</b><i class="${result}">${result}</i></span>
-      <span class="idea">${kickoff.reason ? esc(kickoff.reason) : capital(plan(kickoff.action))}</span>
+      <span class="idea">${kickoff.reason ? esc(kickoff.reason) : capital(plan(kickoff.action))}${traded.length ? `<br><span class="soft">${traded.join(". ")}.</span>` : ""}</span>
       <span class="did"><span class="${did.length ? "" : "soft"}">${did.join("<br>") || "No changes"}</span>${rejected ? `<span class="bad">${count(rejected, "rejected answer")}</span>` : ""}</span></a>`;
     })
     .join("");
@@ -212,12 +250,63 @@ function seasonPage() {
       return `<button data-show="${key}" aria-pressed="${shown === key}">${name} <span>${n}</span></button>`;
     })
     .join("");
-  return `${seasonHero()}<div class="wrap">
+  return `${seasonHero()}${tabs("season")}<div class="wrap">
   ${run.manager === "fake" ? '<p class="notice">This is a test run. Its thinking was written by fixed rules, not by an AI model.</p>' : ""}
   <div class="top">${chart()}${health()}</div>
   <section class="matches"><header><h2>Matches</h2>${run.weeks.length > 1 ? `<div class="chips">${chips}</div>` : ""}</header>
   <div class="row head"><span></span><span></span><span>Opponent</span><span>Result</span><span>Plan before kickoff</span><span>Changes during the match</span></div>
   <div id="matches">${matches()}</div></section></div>`;
+}
+
+// Transfers
+
+const roles = { G: "Goalkeeper", D: "Defender", M: "Midfielder", F: "Forward" };
+const tabs = (open) =>
+  run.transfers?.length
+    ? `<nav class="tabs"><div class="wrap">${[["season", "Season"], ["transfers", "Transfers"]]
+        .map(([key, name]) => `<a href="#${key}"${key === open ? ' aria-current="page"' : ""}>${name}</a>`)
+        .join("")}</div></nav>`
+    : "";
+function dealRow(d) {
+  const from = d.club ? `${d.kind === "buy" ? "from" : "to"} ${clubName(d.club)}` : "from outside the league";
+  const goals = d.goals ? `, ${count(d.goals, "goal")}` : "";
+  return `<li class="deal"><span>${d.club ? crest(d.club) : ""}</span>
+  <p><b>${esc(d.name)}</b> <span class="soft">${from}</span><br><span class="soft">${roles[d.role]}, rated ${d.rating}</span></p>
+  <p class="num"><b>${money(d.fee)}</b>${d.price == null ? "" : `<br><span class="soft">asking price ${money(d.price)}</span>`}</p>
+  <p>Started ${d.starts} of ${d.matches}${goals}<br><span class="soft">for ${clubName(d.kind === "buy" ? club : d.club)} from match ${d.week}</span></p></li>`;
+}
+// Talks that failed: what was on the table and the last answer.
+function missedRow(t) {
+  const terms =
+    t.kind === "buy"
+      ? `bid ${money(t.bid)} to ${clubName(t.club)}. ${esc(t.outcome)}${t.counter == null ? "" : ` It would accept ${money(t.counter)}.`}`
+      : `${clubName(t.club)} offered ${money(t.offer)}. ${esc(t.outcome)}`;
+  return `<li><b>${esc(t.name)}</b>: ${terms}</li>`;
+}
+function windowSection(w) {
+  const group = (kind, name) => {
+    const deals = w.deals.filter((d) => d.kind === kind);
+    return deals.length ? `<h3>${name}</h3><ul>${deals.map(dealRow).join("")}</ul>` : "";
+  };
+  const missed = (kind, name) => {
+    const talks = w.missed.filter((t) => t.kind === kind);
+    return talks.length ? `<details><summary>${name} (${talks.length})</summary><ul class="missed">${talks.map(missedRow).join("")}</ul></details>` : "";
+  };
+  const balance = w.before == null || w.after == null ? "" : `<p class="soft">Budget ${money(w.before)} before, ${money(w.after)} after</p>`;
+  const quiet = !w.entered ? "The manager stayed out of the market." : w.deals.length ? "" : "The manager entered the market but no deal went through.";
+  return `<section class="window"><header><div><h2>Before match ${w.week}</h2>${balance}</div><a href="#match-${w.week}">See its decisions</a></header>
+  ${quiet ? `<p class="none">${quiet}</p>` : ""}${group("buy", "Signed")}${group("sell", "Sold")}
+  ${w.entered ? missed("buy", "Bids that failed") + missed("sell", "Offers that didn’t lead to a sale") : ""}</section>`;
+}
+function transfersPage() {
+  const deals = run.transfers.flatMap((w) => w.deals);
+  const total = (kind) => {
+    const made = deals.filter((d) => d.kind === kind);
+    return `${made.length} for ${money(made.reduce((sum, d) => sum + d.fee, 0))}`;
+  };
+  return `${seasonHero()}${tabs("transfers")}<div class="wrap transfers">
+  <dl class="facts"><div><dt>Signed</dt><dd>${total("buy")}</dd></div><div><dt>Sold</dt><dd>${total("sell")}</dd></div></dl>
+  ${run.transfers.map(windowSection).join("")}</div>`;
 }
 
 // Match
@@ -266,7 +355,15 @@ const span = ([from]) => (from <= 1 ? "kickoff" : from === 46 ? "half-time" : `$
 function situation(s) {
   const o = s.d.observation;
   const g = s.w.game;
-  if (!live(s.d)) {
+  if (trading(s.d)) {
+    const window = o.window;
+    return `<dl class="facts">
+    ${fact("Transfer budget", money(o.budget))}
+    ${fact("Players aged 22 or over", `${window.seniors} of ${window.senior_limit} allowed`)}
+    ${fact("Offers for its players", offers(o).join("<br>") || "None")}
+    ${fact("Players listed by other clubs", window.market && String(Object.values(window.market.clubs).flat().length))}</dl>`;
+  }
+  if (kickingOff(s.d)) {
     const out = o.squad.filter((p) => p.out);
     const rows = o.table || [];
     const place = (code) => {
@@ -365,6 +462,19 @@ function book(s) {
 function change(s) {
   const d = s.d;
   const people = known(d);
+  if (trading(d)) {
+    const bids = (d.action.buy || []).map((x) => {
+      const p = person(people, x.id);
+      return `<b>${esc(p.name)}</b> from ${clubName(p.club)}: bid ${money(x.bid)} <span class="soft">asking price ${money(p.price)}, rated ${p.rating}</span>`;
+    });
+    const sales = (d.action.sell || []).map((x) => {
+      const offer = d.observation.window.offers.find((o) => String(o.id) === String(x.id));
+      const verb = x.accept ? `accepted ${money(offer.offer)}` : `asked ${money(x.ask)}, up from ${money(offer.offer)}`;
+      return `<b>${esc(offer.name)}</b> to ${clubName(offer.club)}: ${verb}`;
+    });
+    const items = [...bids, ...sales];
+    return items.length ? `<ul class="changes">${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
+  }
   const c = changed(d, s.before);
   const name = (id) => {
     const p = person(people, id);
@@ -402,7 +512,7 @@ function exact(s) {
 const panels = {
   reasoning: ["Full reasoning", (s) => s.visit && !delegated(s), reasoning],
   saw: ["What it saw", (s) => !s.review, situation],
-  lineup: ["Lineup", (s) => !s.review && !live(s.d), lineup],
+  lineup: ["Lineup", (s) => !s.review && kickingOff(s.d), lineup],
   notebook: ["Notebook", (s) => s.visit, book],
   raw: ["Raw data", () => true, exact],
 };
@@ -420,6 +530,15 @@ function versus(w) {
 // The left side of a row: what happened since the manager last decided.
 function happened(w, from, to, s) {
   const g = w.game;
+  if (s && !s.review && trading(s.d)) {
+    const o = s.d.observation;
+    const heading = o.window.stage === "enter" ? "Transfer window opens" : `Transfer window, round ${o.window.round} of ${o.window.rounds}`;
+    // Round 1 opens with the offers already shown above it.
+    const bids = o.window.stage === "trade" && o.window.round === 1 ? [] : offers(o);
+    return `<h3>${heading}</h3><p>${money(o.budget)} to spend.</p>
+    ${outcomes(o) ? `<ul class="changes">${outcomes(o)}</ul>` : ""}
+    ${bids.length ? `<p class="soft">${bids.join("<br>")}</p>` : ""}`;
+  }
   if (s && !s.review && !live(s.d)) {
     const o = s.d.observation;
     const rows = o.table || [];
@@ -428,7 +547,8 @@ function happened(w, from, to, s) {
       return r?.p ? `, ${ordinal(r.rank)}` : "";
     };
     const out = o.squad.filter((p) => p.out).map((p) => surname(p.name));
-    return `<h3>Before kickoff</h3><p>${clubName(o.opponent)}${place(o.opponent)}, ${o.home ? "at home" : "away"}. Scouts expect ${plan(o.scout)}.</p>
+    const traded = outcomes(o);
+    return `<h3>Before kickoff</h3>${traded ? `<ul class="changes">${traded}</ul>` : ""}<p>${clubName(o.opponent)}${place(o.opponent)}, ${o.home ? "at home" : "away"}. Scouts expect ${plan(o.scout)}.</p>
     ${out.length ? `<p class="soft">Unavailable: ${esc(list(out))}</p>` : ""}`;
   }
   const within = (e) => e.minute > from && e.minute <= to;
@@ -444,7 +564,7 @@ function happened(w, from, to, s) {
 }
 // The right side of a row: what the manager made of it.
 function decided(s) {
-  const when = s.review ? "After the match" : !live(s.d) ? "Before kickoff" : at(s.d) === 45 ? "At half-time" : `At ${at(s.d)}′`;
+  const when = s.review ? "After the match" : trading(s.d) ? "Transfer window" : !live(s.d) ? "Before kickoff" : at(s.d) === 45 ? "At half-time" : `At ${at(s.d)}′`;
   const [before, after] = s.visit ? notebook(s) : [];
   const added = s.edited ? diff(before, after).filter(([kind, text]) => kind === "add" && text.trim()).map(([, text]) => text.replace(/^(- |#+ )/, "")) : [];
   const title = s.review ? (s.edited ? "Wrote in its notebook" : "Left its notebook as it was") : s.title;
@@ -512,7 +632,8 @@ function render() {
       run.weeks[k],
       `<a href="#season">← Season</a><span class="end">Match ${k + 1} of ${run.weeks.length}</span>${go(k - 1, 'Previous<span class="wide"> match</span>', "prev")}${go(k + 1, 'Next<span class="wide"> match</span>', "next")}`,
     );
-  } else html = seasonPage();
+  } else if (location.hash === "#transfers" && run.transfers?.length) html = transfersPage();
+  else html = seasonPage();
   document.documentElement.style.setProperty("--club", colors[club] || "#1d3a6e");
   $("content").innerHTML = html;
 }

@@ -126,6 +126,40 @@ cmp ratings.csv prem/data/fc27.csv
 cmp positions.csv prem/data/positions.csv
 ```
 
+## Player ages
+
+[2026-27-ages.csv](2026-27-ages.csv) gives each roster player's age in whole
+years on 22 August 2026, the start of the season. Seven players have no known
+age. The file has no dates of birth. It comes from the same FPL response as
+the roster below.
+
+```sh
+python3 -m prem.market bootstrap-static.json ages.csv
+cmp ages.csv prem/data/2026-27-ages.csv
+```
+
+## Transfer prices and budgets
+
+Prices and budgets are simulation assumptions shaped by public figures. The
+numbers are in [config.py](../config.py) and the rules in
+[market.py](../market.py).
+
+**Prices.** A player's value is £45m at a rating of 80. Each extra rating
+point adds 18.5%, and each year past 25 takes off 21%. A club asks 1.4 times
+that value for a player in its best eleven. The formula was fitted to 35
+transfers between Premier League clubs in summer 2026, with fees collected by
+[Squawka](https://www.squawka.com/en/features/premier-league-transfers-confirmed-2026-summer-window/)
+and [Sports Illustrated](https://www.si.com/soccer/premier-league-done-deals-every-2026-27-summer-transfer).
+The players, ages and fees are in [test_market.py](../../tests/test_market.py),
+which checks that at least 30 fall within half to double the formula's price.
+Contract length, wages and injuries are not modeled.
+
+**Budgets.** The managed club starts with £100m. Every other club's budget
+follows its 2024/25 income as reported by SportsPro and The Accounts, scaled
+so that Chelsea's income equals £100m and rounded to £5m. Ipswich and the four
+clubs outside the Premier League that season get the lowest, £30m. These are not real transfer budgets,
+which clubs don't publish.
+
 ## Reproducing the FPL roster
 
 The versioned input to the game is the CSV. The run manifest includes the

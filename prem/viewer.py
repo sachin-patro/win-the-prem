@@ -49,6 +49,90 @@ def notebook(folder, info):
     return versions, visits
 
 
+def transfers(club, signings, decisions, weeks):
+    """The managed club's transfer windows, with how each player did afterwards."""
+
+    def afterwards(deal):
+        """Starts and goals for the player's new club from the week they moved."""
+        starts = goals = 0
+        played = [w for w in weeks if w["week"] >= deal["week"]]
+        for week in played:
+            game = managed(week, deal["club"])
+            team = int(game["away"] == deal["club"])
+            starts += deal["id"] in game["starting"][team]["xi"]
+            goals += sum(
+                e.get("outcome") == "goal" and e.get("player") == deal["id"]
+                for e in game["events"]
+            )
+        return dict(starts=starts, goals=goals, matches=len(played))
+
+    windows = {}
+    prices = {}
+    for d in decisions:
+        obs = d["observation"]
+        week = d["week"]
+        if obs["phase"] == "window":
+            window = windows.setdefault(
+                week, dict(week=week, entered=False, before=obs["budget"], talks={})
+            )
+            window["entered"] |= obs["window"]["stage"] == "trade"
+            prices.update(
+                {(week, o["id"]): o["price"] for o in obs["window"]["offers"]}
+            )
+            market = obs["window"].get("market", dict(columns=[], clubs={}))
+            for row in (r for rows in market["clubs"].values() for r in rows):
+                listed = dict(zip(market["columns"], row, strict=True))
+                prices[week, listed["id"]] = listed["price"]
+            for offer in obs["window"]["offers"]:
+                window["talks"]["sell", offer["id"]] = dict(offer, kind="sell")
+        elif obs["phase"] == "prematch" and week in windows:
+            windows[week]["after"] = obs["budget"]
+        if obs["phase"] != "touchline" and week in windows:
+            for r in obs["window"].get("results", []):
+                talks = windows[week]["talks"]
+                talks[r["kind"], r["id"]] = talks.get((r["kind"], r["id"]), {}) | r
+    deals = []
+    for s in signings:
+        if club not in (s["club"], s.get("seller")):
+            continue
+        deals.append(
+            dict(
+                {k: s.get(k) for k in ("week", "name", "role", "fee")},
+                kind="buy" if s["club"] == club else "sell",
+                club=s.get("seller") if s["club"] == club else s["club"],
+                rating=s.get("rating", s.get("grade")),
+                price=prices.get((s["week"], s["id"])),
+                **afterwards(s),
+            )
+        )
+    for week in {d["week"] for d in deals} - windows.keys():
+        windows[week] = dict(week=week, entered=True, talks={})
+    return [
+        dict(
+            {k: v for k, v in w.items() if k != "talks"},
+            deals=[d for d in deals if d["week"] == week],
+            # Talks that ended without a transfer, each with its last answer.
+            missed=[
+                {
+                    k: t.get(k)
+                    for k in (
+                        "kind",
+                        "name",
+                        "club",
+                        "outcome",
+                        "bid",
+                        "offer",
+                        "counter",
+                    )
+                }
+                for t in w["talks"].values()
+                if t.get("fee") is None and "outcome" in t
+            ],
+        )
+        for week, w in sorted(windows.items())
+    ]
+
+
 def season(folder):
     """One manager's matches, each with its decisions in order."""
     info = read(folder / "manifest.json")
@@ -64,7 +148,10 @@ def season(folder):
         return player(setup_seed, pid, "", 0)["name"]
 
     weeks = []
-    for week in lines(folder / "matches.jsonl"):
+    matches = list(lines(folder / "matches.jsonl"))
+    decisions = list(lines(folder / "decisions.jsonl"))
+    windows = transfers(club, result["signings"], decisions, matches)
+    for week in matches:
         game = managed(week, club)
         if settings.get("roster", "simulated") == "simulated":
             for side in game["starting"]:
@@ -86,7 +173,7 @@ def season(folder):
         SquadNumbers() if info["controller"].get("player_ids") == PLAYER_IDS else None
     )
     current = 0
-    for index, d in enumerate(lines(folder / "decisions.jsonl"), 1):
+    for index, d in enumerate(decisions, 1):
         week = weeks[d["week"] - 1]
         obs = d["observation"]
         if obs["phase"] == "prematch":
@@ -122,6 +209,7 @@ def season(folder):
         started=trace[0]["at"] if trace else None,
         notebooks=versions,
         weeks=weeks,
+        transfers=windows,
         settings=settings,
         result={
             k: result.get(k)

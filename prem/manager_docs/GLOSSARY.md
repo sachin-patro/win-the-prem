@@ -1,8 +1,7 @@
 # Reading the match
 
 - G, D, M and F mean goalkeeper, defender, midfielder and forward.
-- Higher `rating` means greater overall ability. `grade` is the scouting
-  estimate for a signing. `form` reflects recent results.
+{{signing}}
 - Higher `fit` means fresher. `short_rest` means reduced recovery before
   the next match. Positive `out` means weeks unavailable.
 - `press` sets pressure on opponents (`low`, `balanced`, `high`).

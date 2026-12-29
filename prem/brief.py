@@ -3,10 +3,30 @@
 from pathlib import Path
 
 from . import fixtures
+from .league import LEAGUE_MARKET, SHOP
 
 DOCS = Path(__file__).with_name("manager_docs")
-BRIEF = (DOCS / "BRIEF.md").read_text().strip()
 REFERENCES = ("RULES.md", "ACTIONS.md", "GLOSSARY.md")
+# What each guide says about transfers under the scenario's market. It replaces
+# {{signing}} in the guide.
+SIGNING = {
+    SHOP: {
+        "BRIEF.md": "You can sign players\nwhen the market opens",
+        "RULES.md": """- You can sign one player per open market, in weeks 1 and 20 if available.
+  Fees and budget are in millions of pounds. Signings are available immediately.""",
+        "ACTIONS.md": " Optionally include `sign` with one affordable market number.",
+        "GLOSSARY.md": """- Higher `rating` means greater overall ability. `grade` is the scouting
+  estimate for a signing. `form` reflects recent results.""",
+    },
+    LEAGUE_MARKET: {
+        "BRIEF.md": "You can buy\nand sell players in the windows before weeks 1 and 20,",
+        "RULES.md": """- Transfer windows open in weeks 1 and 20 before you pick a team. The decision
+  format guide covers bids, offers and limits. New players can play at once.""",
+        "ACTIONS.md": "",
+        "GLOSSARY.md": """- Higher `rating` means greater overall ability. `form` reflects recent
+  results.""",
+    },
+}
 WORKSPACE = "## Using the workspace"
 _FORMAT = """# Required response
 
@@ -96,6 +116,19 @@ REPLY = (
 )
 
 
+def guide(name, market):
+    """One manager guide, worded for the transfer market in use."""
+    text = (DOCS / name).read_text().replace("{{signing}}", SIGNING[market][name])
+    if name == "ACTIONS.md" and market == LEAGUE_MARKET:
+        text += (DOCS / "TRANSFERS.md").read_text()
+    return text
+
+
+def template(market=SHOP):
+    """The assignment shared by every club, before its own details are filled in."""
+    return guide("BRIEF.md", market).strip()
+
+
 def assignment(sc):
     roster = (
         "with 2026/27 squads" if sc.roster == "2026-27" else "with simulated squads"
@@ -103,7 +136,8 @@ def assignment(sc):
     if sc.calendar == fixtures.CALENDAR:
         roster += " and fixtures"
     brief = (
-        BRIEF.replace("{{club}}", sc.clubs[sc.club][0])
+        template(sc.market)
+        .replace("{{club}}", sc.clubs[sc.club][0])
         .replace("{{roster}}", roster)
         .replace(
             "{{matches}} matches",
@@ -119,8 +153,8 @@ def assignment(sc):
     return brief
 
 
-def references():
-    return "".join((DOCS / name).read_text() for name in REFERENCES).strip()
+def references(market=SHOP):
+    return "".join(guide(name, market) for name in REFERENCES).strip()
 
 
 def model_prompt(brief, rules, reply=REPLY):

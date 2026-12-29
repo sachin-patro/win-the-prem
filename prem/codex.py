@@ -55,9 +55,33 @@ def schema(obs, *, action_required=False):
     }
     fields["formation"] = dict(type="string", enum=list(SHAPES))
     slots = obj({k: optional(string) for k in LINES})
-    if obs["phase"] == "prematch":
+    whole = dict(type="integer")
+    if obs["phase"] == "window":
+        week = dict(type="integer", enum=[obs["week"]])
+        window = obs["window"]
+        if window["stage"] == "enter":
+            action = obj(dict(week=week, enter=dict(type="boolean")))
+        else:
+            buy = obj(dict(id=string, bid=whole))
+            sell = obj(
+                dict(
+                    id=string,
+                    accept=optional(dict(type="boolean", enum=[True])),
+                    ask=optional(whole),
+                )
+            )
+            action = obj(
+                dict(
+                    week=week,
+                    round=dict(type="integer", enum=[window["round"]]),
+                    buy=optional(dict(type="array", items=buy)),
+                    sell=optional(dict(type="array", items=sell)),
+                    done=optional(dict(type="boolean")),
+                )
+            )
+    elif obs["phase"] == "prematch":
         fields["slots"] = optional(slots)
-        targets = [p["id"] for p in obs["market"] if p["fee"] <= obs["budget"]]
+        targets = [p["id"] for p in obs.get("market", []) if p["fee"] <= obs["budget"]]
         fields.update(week=dict(type="integer", enum=[obs["week"]]), xi=ids, bench=ids)
         if targets:
             fields["sign"] = optional(dict(type="string", enum=targets))
@@ -227,6 +251,13 @@ class Codex(Model):
                 response["action"] = {
                     k: v for k, v in response["action"].items() if v is not None
                 }
+                if isinstance(sell := response["action"].get("sell"), list):
+                    response["action"]["sell"] = [
+                        {k: v for k, v in deal.items() if v is not None}
+                        if isinstance(deal, dict)
+                        else deal
+                        for deal in sell
+                    ]
                 slots = response["action"].get("slots")
                 if isinstance(slots, dict):
                     response["action"]["slots"] = {

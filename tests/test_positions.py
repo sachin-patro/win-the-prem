@@ -9,6 +9,7 @@ from prem.league import League, Scenario
 from prem.match import skill
 from prem.numbers import SquadNumbers
 from prem.positions import LAYOUTS, assign, penalty
+from tests.support import kickoff
 
 
 class PositionTests(unittest.TestCase):
@@ -17,7 +18,7 @@ class PositionTests(unittest.TestCase):
         self.assertEqual(len(profiles), 544)
         self.assertEqual(sum(len(p) > 1 for p in profiles.values()), 357)
         self.assertEqual(profiles["225796"], ["RB", "CDM", "CM"])
-        league = League(Scenario(club="CHE", roster="2026-27"))
+        league = kickoff()
         squad = league.squads["CHE"]
         self.assertEqual(
             sum(
@@ -39,7 +40,7 @@ class PositionTests(unittest.TestCase):
         )
 
     def test_named_assignments_change_live_skill_without_mutating_ratings(self):
-        league = League(Scenario(club="CHE", roster="2026-27"))
+        league = kickoff()
         plan = opening(league.observe())
         original = deepcopy(league.squads["CHE"]["P225796"])
         live = league.submit_matchweek(dict(plan, slots={"LB": "P225796"}))
@@ -56,7 +57,7 @@ class PositionTests(unittest.TestCase):
         )
 
     def test_all_shapes_and_invalid_assignments(self):
-        league = League(Scenario(club="CHE", roster="2026-27"))
+        league = kickoff()
         o = league.observe()
         for shape, layout in LAYOUTS.items():
             a = opening(
@@ -100,7 +101,7 @@ class PositionTests(unittest.TestCase):
         self.assertEqual(play("1.2", False), play("1.2", True))
 
     def test_outfield_swap_and_rejection_at_live_stop(self):
-        league = League(Scenario(club="CHE", roster="2026-27"))
+        league = kickoff()
         numbers = SquadNumbers()
         plan = opening(numbers.observe(league.observe()))
         live = league.submit_matchweek(numbers.decode(plan))

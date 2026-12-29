@@ -11,7 +11,7 @@ class Manager:
     def __init__(self, label, exchange):
         self.metadata = {
             "model": label,
-            "protocol": "harbor-v7",
+            "protocol": "harbor-v8",
             "memory": POLICY.copy(),
             "player_ids": PLAYER_IDS,
         }

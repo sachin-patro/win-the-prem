@@ -19,6 +19,7 @@ class ManagerCliTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.requests = []
+        self.windows = 0
         self.responses = []
 
         class Provider(BaseHTTPRequestHandler):
@@ -27,9 +28,14 @@ class ManagerCliTests(unittest.TestCase):
                     handler.rfile.read(int(handler.headers["content-length"]))
                 )
                 payload = json.loads(body["messages"][-1]["content"])
-                self.requests.append(payload)
                 obs = payload["observation"]
-                reply = self.responses.pop(0) if self.responses else "legal"
+                if obs["phase"] == "window":
+                    # These tests cover match decisions with an unchanged squad.
+                    self.windows += 1
+                    reply = {"action": dict(week=obs["week"], enter=False)}
+                else:
+                    self.requests.append(payload)
+                    reply = self.responses.pop(0) if self.responses else "legal"
                 if callable(reply):
                     reply = reply(obs)
                 if reply == "outage":
@@ -145,8 +151,8 @@ class ManagerCliTests(unittest.TestCase):
         self.assertEqual(report.read_bytes(), original)
         self.assertFalse(self.requests)
 
-    def test_corrections_identify_lineup_roles_and_unsigned_reserves(self):
-        # Four forwards for a 4-3-3, then an unsigned market player on the bench.
+    def test_corrections_identify_lineup_roles_and_ignored_market_fields(self):
+        # Four forwards for a 4-3-3, then a signing outside a transfer window.
         plan = dict(
             week=1,
             formation="4-3-3",
@@ -154,14 +160,13 @@ class ManagerCliTests(unittest.TestCase):
             route="wide",
             cover="balanced",
             outlet=False,
-            sign=34,
-            xi=[2, 7, 13, 14, 12, 5, 8, 3, 6, 11, 34],
+            xi=[2, 7, 13, 14, 12, 5, 8, 3, 6, 11, 9],
             bench=[18],
         )
-        fixed = dict(plan, xi=[2, 7, 13, 14, 12, 5, 18, 3, 6, 11, 34], bench=[8])
+        fixed = dict(plan, xi=[2, 7, 13, 14, 12, 5, 18, 3, 6, 11, 9], bench=[8])
         self.responses = [
             {"action": plan},
-            {"action": dict(fixed, bench=[8, 30])},
+            {"action": dict(fixed, sign=17)},
             {"action": fixed},
         ]
         result = self.evaluate("--control", "full")
@@ -174,11 +179,12 @@ class ManagerCliTests(unittest.TestCase):
         self.assertEqual(shape["correction"]["previous_action"], plan)
         self.assertIn("M (2/3) #5 Morgan Rogers, #3 Cole Palmer", error)
         self.assertIn("F (4/3) #8 Pedro Neto", error)
-        self.assertIn("#34 Hamza Reid", error)
+        self.assertIn("#9 Danny Welbeck", error)
         self.assertEqual(error.count("#"), 11)
         self.assertNotRegex(error, r"P[0-9]{4,}")
-        self.assertIn("bench #30 Diego Reid (unsigned)", reserve["correction"]["error"])
-        row = next(lines(self.folder / "decisions.jsonl"))
+        self.assertIn("window closed", reserve["correction"]["error"])
+        window, row, *_ = lines(self.folder / "decisions.jsonl")
+        self.assertEqual(window["action"], dict(week=1, enter=False))
         self.assertEqual(row["errors"][0]["error"], error)
         self.assertEqual(row["attempts"], 3)
         self.assertIsNone(self.requests[3]["correction"])
@@ -200,7 +206,7 @@ class ManagerCliTests(unittest.TestCase):
         self.assertIn("F (3/2)", error)
         self.assertIn("#9 Danny Welbeck", error)
         self.assertNotIn("#15 ", error)
-        self.assertNotIn("#8 Pedro Neto", error)
+        self.assertNotIn("#5 Morgan Rogers", error)
         self.assertIn("Vacancies", error)
         self.assertEqual(error.count("#"), 10)
         self.assertIsNone(self.requests[3]["correction"])
@@ -249,7 +255,7 @@ class ManagerCliTests(unittest.TestCase):
         from prem.viewer import season
 
         week = season(self.folder)["weeks"][0]
-        self.assertEqual(week["decisions"][0]["action"]["slots"]["RB"], "4")
+        self.assertEqual(week["decisions"][1]["action"]["slots"]["RB"], "4")
         self.assertEqual(week["game"]["starting"][1]["slots"]["RB"], "P225796")
 
     def test_fifth_request_on_last_attempt_and_full_time_report(self):
@@ -335,8 +341,8 @@ class ManagerCliTests(unittest.TestCase):
         self.responses = ["legal"] + [{"action": {"stop": "stale", "hold": True}}] * 10
         r = self.evaluate(code=1)
         self.assertEqual(r["failure_type"], "attempts_exhausted")
-        self.assertEqual((r["decisions"], r["attempts"], r["invalid"]), (1, 11, 10))
-        self.assertEqual(r["first_attempt_validity"], 0.5)
+        self.assertEqual((r["decisions"], r["attempts"], r["invalid"]), (2, 12, 10))
+        self.assertAlmostEqual(r["first_attempt_validity"], 2 / 3)
         self.assertEqual(r["record"]["p"], 0)
         self.assertIsNone(self.pair["delta"])
         self.assertEqual(len(r["pending_errors"]), 10)
@@ -355,15 +361,16 @@ class ManagerCliTests(unittest.TestCase):
         self.responses = [{"action": {}}] * 9 + ["outage", {"action": {"week": 1}}]
         r = self.evaluate(code=1)
         self.assertEqual(r["failure_type"], "provider")
-        self.assertEqual((r["invalid"], r["attempts"], r["calls"]), (9, 9, 10))
+        self.assertEqual((r["invalid"], r["attempts"], r["calls"]), (9, 10, 11))
         self.assertEqual(len(self.requests), 10)
         r = self.evaluate("--resume", code=1)
         self.assertEqual(r["failure_type"], "attempts_exhausted")
-        self.assertEqual((r["invalid"], r["attempts"], r["calls"]), (10, 10, 11))
-        self.assertAlmostEqual(r["cost"], 0.01)
+        self.assertEqual((r["invalid"], r["attempts"], r["calls"]), (10, 11, 12))
+        self.assertAlmostEqual(r["cost"], 0.011)
+        self.assertEqual(self.windows, 1)
         self.assertEqual(self.requests[9], self.requests[10])
         self.assertEqual(self.requests[10]["correction"]["attempt"], 10)
-        self.assertEqual(r["decisions"], 0)
+        self.assertEqual(r["decisions"], 1)
 
     def test_touchline_exhaustion_has_no_continuation(self):
         self.responses = [{"action": {}}] * 10
