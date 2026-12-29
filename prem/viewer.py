@@ -295,7 +295,12 @@ def render(root, index=1, output=None, crests=None):
     bundle["crests"] = crests(sorted(codes)) if crests else {}
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     web = Path(__file__).with_name("web")
-    style = (web / "replay.css").read_text()
+    # The HTML travels independently of the checkout or Harbor task.
+    license_text = (web.parent.parent / "LICENSE").read_text()
+    font_license = (web / "archivo-LICENSE.txt").read_text()
+    style = (
+        f"/*\n{license_text}\n{font_license}\n*/\n" + (web / "replay.css").read_text()
+    )
     for name, file in FONTS.items():
         font = base64.b64encode((web / file).read_bytes()).decode()
         style = style.replace(name, font)
