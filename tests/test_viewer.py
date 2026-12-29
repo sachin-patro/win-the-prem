@@ -34,6 +34,9 @@ class ViewerTests(unittest.TestCase):
 
             season = payload["run"]
             self.assertEqual(season["weeks"][-1]["row"], final("candidate"))
+            for week in season["weeks"]:
+                self.assertIn(week["row"], week["table"])
+                self.assertEqual(len(week["table"]), 20)
             self.assertEqual(payload["baseline"][-1], final("baseline"))
             self.assertEqual(len(payload["baseline"]), len(season["weeks"]))
             shown = [d for week in season["weeks"] for d in week["decisions"]]
@@ -94,6 +97,12 @@ class ViewerTests(unittest.TestCase):
         squad = {p["id"] for p in kickoff["observation"]["squad"]}
         self.assertLessEqual(set(kickoff["action"]["xi"]), squad)
         self.assertEqual(set(kickoff["slots"].values()), set(kickoff["action"]["xi"]))
+        game = season["weeks"][0]["game"]
+        starting = game["starting"][int(game["away"] == "CHE")]
+        self.assertEqual(
+            {season["playerIds"][n] for n in kickoff["action"]["xi"]},
+            set(starting["xi"]),
+        )
 
     def test_transfers_list_every_deal_of_the_managed_club(self):
         with TemporaryDirectory() as temp:
