@@ -97,7 +97,7 @@ def transfers(club, signings, decisions, weeks):
             continue
         deals.append(
             dict(
-                {k: s.get(k) for k in ("week", "name", "role", "fee")},
+                {k: s.get(k) for k in ("week", "id", "name", "role", "fee")},
                 kind="buy" if s["club"] == club else "sell",
                 club=s.get("seller") if s["club"] == club else s["club"],
                 rating=s.get("rating", s.get("grade")),
@@ -157,7 +157,7 @@ def season(folder):
             for side in game["starting"]:
                 side["names"] = {i: simulated_name(i) for i in side["roles"]}
         row = next(r for r in week["table"] if r["club"] == club)
-        weeks.append(dict(game=game, row=row, decisions=[]))
+        weeks.append(dict(game=game, row=row, table=week["table"], decisions=[]))
 
     trace = list(lines(folder / TRACE)) if (folder / TRACE).exists() else []
     replies = {}
@@ -203,6 +203,8 @@ def season(folder):
                 d[key] = dict(visit, replies=heard)
         week["decisions"].append(d)
     return dict(
+        # The match journal uses canonical IDs even when the manager saw numbers.
+        playerIds=numbers.players if numbers else {},
         manager=info["manager"],
         label=info["controller"].get("model", info["manager"]),
         rules=info["manager"] in RULES,
@@ -286,20 +288,26 @@ def render(root, index=1, output=None, crests=None):
     root = Path(root)
     bundle = data(root, index)
     weeks = [w for run in bundle.get("cases") or [bundle["run"]] for w in run["weeks"]]
-    codes = sorted({w["game"][side] for w in weeks for side in ("home", "away")})
+    # Even a one-match sample has a full league table.
+    codes = {w["game"][side] for w in weeks for side in ("home", "away")}
+    codes.update(row["club"] for w in weeks for row in w.get("table", []))
     bundle["clubs"] = {c: v[0] for c, v in (CLUBS | CURRENT).items()}
-    bundle["crests"] = crests(codes) if crests else {}
+    bundle["crests"] = crests(sorted(codes)) if crests else {}
     payload = base64.b64encode(gzip.compress(encode(bundle).encode(), mtime=0)).decode()
     web = Path(__file__).with_name("web")
     style = (web / "replay.css").read_text()
     for name, file in FONTS.items():
         font = base64.b64encode((web / file).read_bytes()).decode()
         style = style.replace(name, font)
+    script = "\n".join(
+        (web / name).read_text()
+        for name in ("decisions.js", "season.js", "match.js", "replay.js")
+    )
     template = (
         (web / "replay.html")
         .read_text()
         .replace("__STYLE__", style)
-        .replace("__SCRIPT__", (web / "replay.js").read_text())
+        .replace("__SCRIPT__", script)
     )
     path = Path(output) if output else root / "replay.html"
     path.write_text(template.replace("__BUNDLE__", payload))

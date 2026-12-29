@@ -48,7 +48,7 @@ def check(page, root):
     def open_replay(folder, place=""):
         page.goto("about:blank")
         page.goto(render(root / folder).as_uri() + place)
-        page.wait_for_selector("h1")
+        page.wait_for_selector("h1", state="attached")
         healthy()
 
     def follow(name):
@@ -63,49 +63,114 @@ def check(page, root):
         Model(client=client),
         root,
     )["run"]
+
+    def press(name):
+        page.get_by_role("button", name=name, exact=True).first.click()
+        healthy()
+
+    def seek(minute):
+        slider = page.get_by_role("slider", name="Match minute")
+        slider.fill(str(minute))
+        assert slider.input_value() == str(minute)
+        healthy()
+
     for width in (390, 1200):
         page.set_viewport_size({"width": width, "height": 860})
-
-        # A scored season: the score, both points lines and every match.
+        page.emulate_media(color_scheme="dark")
         open_replay("paired")
+        scheme = "getComputedStyle(document.documentElement).colorScheme"
+        assert page.evaluate(scheme) == "light"
+        press("Dark mode")
+        page.reload()
+        page.wait_for_selector(".week-summary")
+        assert page.evaluate(scheme) == "dark"
+        press("Light mode")
+        assert page.evaluate(scheme) == "light"
         mine, base = weeks[-1]["row"]["pts"], scored["baseline"][-1]["pts"]
-        assert page.locator(".points b").text_content() == str(mine)
-        assert f"who got {base} " in page.locator(".versus-base").text_content()
-        assert page.locator(".chart polyline").count() == 2
-        assert page.locator("#matches .row").count() == len(weeks) == 38
-        page.get_by_role("button", name="Won").click()
-        assert set(page.locator("#matches .result i").all_text_contents()) == {"W"}
-        page.get_by_role("button", name="All").click()
-        page.locator("#matches .row").nth(37).click()
-        page.wait_for_selector(".story")
+        assert f"{mine} pts" in page.locator(".rank").inner_text()
+        assert "baseline" in page.locator(".finish").inner_text()
+        assert page.locator(".strips button").count() == len(weeks) == 38
+        assert page.locator(".tbl .us td").last.inner_text() == str(mine)
+        press("Points")
+        assert page.locator(".graph polyline").count() == 2
+        press("Previous week")
+        assert "Matchweek 37" in page.locator(".weekbtn").inner_text()
+        page.locator(".strips button").first.click()
+        assert "0–4" in page.locator(".week-summary .scorebox").inner_text()
+        assert page.locator(".scorer").count() == 4
+        page.locator(".scorer").first.click()
+        assert page.locator(".seek").input_value() == "38"
+        assert "Goal!" in page.locator(".ticker").inner_text()
+        page.go_back()
+        page.wait_for_selector(".week-summary")
+        press("All 20")
+        assert page.locator(".tbl tbody tr").count() == 20
+        press("Back")
+        page.wait_for_selector(".strips")
+        press("Run details")
+        assert f"{base} for the baseline" in page.locator("main").inner_text()
+        press("Fixtures")
+        press("Won")
+        assert set(page.locator("#matches .result").all_text_contents()) == {"W"}
+        press("All")
+        page.locator("#matches .fixtureRow").nth(37).click()
         assert page.url.endswith("#match-38")
-        assert page.locator("article").count() == len(weeks[-1]["decisions"])
-        final = "–".join(map(str, weeks[-1]["game"]["score"]))
-        assert page.locator(".now").last.text_content() == final
+        press("All decisions")
+        assert page.locator(".decisionrow").count() == len(weeks[-1]["decisions"]) + 1
+        seek(91)
+        game = weeks[-1]["game"]
+        final = game["score"] if game["home"] == "FUL" else game["score"][::-1]
+        assert "–".join(map(str, final)) in page.locator(".booth h2").first.inner_text()
         page.go_back()
         page.wait_for_selector("#matches")
         assert page.evaluate("scrollY") > 0, "Back should return to the same match row"
-        open_replay("paired", "#match-2")
-        page.keyboard.press("ArrowLeft")
-        page.wait_for_url("**#match-1")
 
-        # What the agent wrote is shown as text.
-        open_replay(agent, "#match-1")
-        window = page.locator("article").first
-        assert "Entered the transfer market" in window.text_content()
-        window.get_by_role("button", name="What it saw", exact=True).click()
-        assert "Transfer budget" in window.locator(".panel").text_content()
-        bids = page.locator("article").nth(1).text_content()
-        assert "asking price" in bids and "accepted £" in bids
+        # The first fixture is away. Shots and scores follow the managed club.
+        open_replay("paired", "#match-1")
+        assert page.locator(".ticker button").count() == 1
+        page.get_by_label("Playback speed").select_option("4")
+        press("Play match")
+        press("Dark mode")
+        page.wait_for_selector(".ticker .info-shot")
+        press("Pause playback")
+        press("Light mode")
+        assert "saves" in page.locator(".ticker").inner_text()
+        press("Next decision")
+        assert page.locator(".seek").input_value() == "34"
+        press("What happened next")
+        assert "Goal!" in page.locator(".detail").inner_text()
+        seek(38)
+        assert "0–1" in page.locator(".scorebox").inner_text()
+        assert page.locator(".goalpin").count() == 1
+        press("Full log")
+        page.locator(".booth .info-shot").first.click()
+        assert page.locator(".seek").input_value() == "31"
+        assert not page.locator(".goalpin, .info-goal").count()
+        assert "0–0" in page.locator(".scorebox").inner_text()
+        page.keyboard.press("ArrowLeft")
+        assert page.locator(".seek").input_value() == "0"
+        press("Next match")
+        assert page.url.endswith("#match-2")
+        press("Previous match")
+        assert page.url.endswith("#match-1")
+
+        # Every transfer decision appears, including several rounds at minute zero.
         open_replay(agent, "#transfers")
-        assert "Before match 1" in page.locator(".window").text_content()
+        assert "Before match 1" in page.locator(".window").first.text_content()
         assert page.locator(".deal").count()
         follow("See its decisions")
-        page.wait_for_selector(".story")
-        kickoff = page.locator("article").filter(has_text="Before kickoff").first
-        text = kickoff.text_content()
+        page.wait_for_selector(".decision")
+        assert "Entered the transfer market" in page.locator(".decision").inner_text()
+        press("What it saw")
+        assert "Transfer budget" in page.locator(".detail").inner_text()
+        press("Next decision")
+        bids = page.locator(".decision").inner_text()
+        assert "asking price" in bids and "accepted £" in bids
+        press("All decisions")
+        page.locator(".decisionrow").get_by_text("KO", exact=True).click()
+        kickoff = page.locator(".decision")
         for words in ("Short reason", "Notebook", "Its first answer was rejected"):
-            assert words in text, words
+            assert words in kickoff.text_content(), kickoff.text_content()
         for name, words in {
             "Full reasoning": "Full reasoning",
             "What it saw": "What scouts expect",
@@ -113,23 +178,40 @@ def check(page, root):
             "Notebook": UNSAFE,
             "Raw data": "Exact input",
         }.items():
-            kickoff.get_by_role("button", name=name, exact=True).click()
-            assert words in kickoff.locator(".panel").text_content(), name
+            press(name)
+            assert words in kickoff.locator(".detail").text_content(), name
             if name == "Lineup":
                 assert kickoff.locator(".man").count() == 11
-            healthy()
         assert not page.locator("img").count()
+        assert page.locator(".marker").count() == 11
+        assert all("%" in x for x in page.locator(".marker").all_text_contents())
+        press("Squad")
+        assert page.locator(".roster tbody tr").count() >= 11
+        press("Season")
+        assert "Short reason" not in page.locator("main").inner_text()
+        assert not page.locator("img").count()
+        press("Replay season")
+        press("Pause playback")
+        assert "Transfer window" in page.locator(".scorebox").inner_text()
 
-        # Saved match situations.
+        # Continuing from the last minute advances to the next fixture in season mode.
+        seek(90)
+        page.get_by_label("Playback speed").select_option("4")
+        press("Play match")
+        page.wait_for_url("**#match-2")
+        press("Pause playback")
+        assert page.get_by_label("Matchweek").input_value() == "1"
+
+        # Saved situations begin at the model's decision, with a playable finish.
         open_replay("touchline")
-        assert page.locator("a.row").count() == 3
+        assert page.locator("a.case").count() == 3
         for i in range(3):
-            page.locator("a.row").nth(i).click()
-            page.wait_for_selector(".story")
-            assert page.locator("article").count()
+            page.locator("a.case").nth(i).click()
+            page.wait_for_selector(".decision")
             healthy()
+            seek(91)
             follow("← All situations")
-            page.wait_for_selector("a.row")
+            page.wait_for_selector("a.case")
 
 
 if __name__ == "__main__":
