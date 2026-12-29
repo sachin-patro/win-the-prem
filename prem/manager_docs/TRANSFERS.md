@@ -29,17 +29,19 @@ price, from 80% to 100% of the asking price, fixed for the window.
 - At or above the lowest price, the club agrees to your bid. A bid above
   the asking price counts as the asking price.
 - Up to 15% below the lowest price, the club rejects it and names a `counter`
-  it would accept. Bid again next round.
+  it would accept. You can bid again next round, but the club holds nothing
+  for you. Rivals can buy the player or use up the club's sales first.
 - Lower than that, talks for the player end until the next window.
 
-A listed player can still slip away, because every club's deals settle
-together. The club refuses if other sales in the round reach its limit of two
-or leave it short in that position. The player refuses if they are in their
-club's best eleven and that eleven averages at least five rating points more
-than yours. If several clubs agree a fee, the player prefers the one where
-fewer teammates in the same role are rated as high, then the higher-placed
-club. Your bids settle in the order you list them, until your money or
-squad places run out.
+Each club sells at most two players per window. Rivals usually pay the full
+asking price and do most of their buying in the first round. Every club's deals
+in a round settle together, so a listed player can still slip away. The club
+refuses if other sales reach its limit or leave it short in that position. The
+player refuses if they are in their club's best eleven and that eleven averages
+at least five rating points more than yours. If several clubs agree a fee, the
+player prefers the one where fewer teammates in the same role are rated as
+high, then the higher-placed club. Your bids settle in the order you list them,
+until your money or squad places run out.
 
 **Selling.** You can sell only players listed in `window.offers`, using their
 squad number. Accept the offer, or ask for more. Most clubs start below the
