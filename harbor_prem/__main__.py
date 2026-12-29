@@ -17,10 +17,76 @@ from prem.runner import read, save
 HERE = Path(__file__).resolve().parent
 HARBOR = ["uvx", "--from", "harbor==0.31.0", "harbor"]
 
+# Keep the standalone task independent of unrelated files in the checkout.
+TEMPLATE = (
+    "task.toml",
+    "instruction.md",
+    "environment/Dockerfile",
+    "environment/docker-compose.yaml",
+    "environment/episode.Dockerfile",
+    "environment/play.py",
+    "solution/solve.sh",
+    "tests/Dockerfile",
+    "tests/docker-compose.yaml",
+    "tests/test.sh",
+)
+NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
+ENGINE = (
+    "__init__.py",
+    "brief.py",
+    "config.py",
+    "decisions.py",
+    "fc27.py",
+    "fixtures.py",
+    "football.py",
+    "league.py",
+    "market.py",
+    "match.py",
+    "model.py",
+    "notebook.py",
+    "numbers.py",
+    "positions.py",
+    "reference.py",
+    "reports.py",
+    "rosters.py",
+    "runner.py",
+    "trace.py",
+)
+SEASON_DATA = (
+    "data/2026-27-ages.csv",
+    "data/2026-27-fixtures.csv",
+    "data/2026-27-gw16.csv",
+    "data/fc27.csv",
+    "data/positions.csv",
+)
+VERIFIER = (
+    "scenarios.py",
+    "study.py",
+    "viewer.py",
+    "web/archivo-LICENSE.txt",
+    "web/archivo-ext.woff2",
+    "web/archivo.woff2",
+    "web/decisions.js",
+    "web/match.js",
+    "web/replay.css",
+    "web/replay.html",
+    "web/replay.js",
+    "web/season.js",
+)
+
+
+def copy_files(source, destination, names):
+    for name in names:
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(source / name, target)
+
 
 def build(root, scenario, label):
     task = root / "win-the-prem"
-    shutil.copytree(HERE / "task", task, ignore=shutil.ignore_patterns("__pycache__"))
+    task.mkdir(parents=True)
+    copy_files(HERE / "task", task, TEMPLATE)
+    copy_files(HERE.parent, task, NOTICES)
     instruction = task / "instruction.md"
     instruction.write_text(
         instruction.read_text()
@@ -29,20 +95,17 @@ def build(root, scenario, label):
     )
     for name in REFERENCES:
         (task / "environment" / name).write_text(guide(name, scenario.market))
+    shared = ENGINE if scenario.roster == "simulated" else ENGINE + SEASON_DATA
+    settings = dict(scenario=scenario.manifest()["settings"], label=label)
     for dest, main in (("environment", "episode.py"), ("tests", "verify.py")):
         folder = task / dest
-        shutil.copytree(
-            HERE.parent / "prem",
-            folder / "prem",
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-        )
+        copy_files(HERE.parent, folder, NOTICES)
+        copy_files(HERE.parent / "prem", folder / "prem", shared)
         (folder / "harbor_prem").mkdir()
         shutil.copy(HERE / "protocol.py", folder / "harbor_prem")
         shutil.copy(HERE / main, folder)
-        save(
-            folder / "settings.json",
-            dict(scenario=scenario.manifest()["settings"], label=label),
-        )
+        save(folder / "settings.json", settings)
+    copy_files(HERE.parent / "prem", task / "tests/prem", VERIFIER)
     return task
 
 

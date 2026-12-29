@@ -2,6 +2,7 @@
 
 import json
 import os
+import tomllib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +11,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from harbor_prem.__main__ import build, main
+from harbor_prem.__main__ import ENGINE, TEMPLATE, VERIFIER, build, main
 from harbor_prem.episode import create_server
 from harbor_prem.verify import BadJournal, verify
 from prem.league import Scenario
@@ -82,25 +83,86 @@ class HarborTests(unittest.TestCase):
                 if file.is_file():
                     self.assertNotIn(key.encode(), file.read_bytes())
 
-    def test_task(self):
-        with TemporaryDirectory() as temp:
-            sc = Scenario(club="MUN", seed=42, roster="2026-27", preset="thin")
-            task = build(Path(temp), sc, "Example")
-            source, verifier = task / "environment", task / "tests"
-            self.assertEqual(
-                read(source / "settings.json"), read(verifier / "settings.json")
-            )
-            self.assertEqual(
-                read(source / "settings.json")["scenario"], sc.manifest()["settings"]
-            )
-            for file in ("prem/league.py", "prem/data/fc27.csv", "prem/web/replay.js"):
+    def test_task_contents(self):
+        repo = Path(__file__).resolve().parents[1]
+        for roster in ("2026-27", "simulated"):
+            with self.subTest(roster=roster), TemporaryDirectory() as temp:
+                sc = Scenario(club="MUN", seed=42, roster=roster, preset="thin")
+                task = build(Path(temp), sc, "Example")
+                source, verifier = task / "environment", task / "tests"
+                version = tomllib.loads((task / "task.toml").read_text())["task"][
+                    "version"
+                ]
+                self.assertEqual(version, "8.0.0")
                 self.assertEqual(
-                    (source / file).read_bytes(), (verifier / file).read_bytes()
+                    read(source / "settings.json"),
+                    dict(scenario=sc.manifest()["settings"], label="Example"),
                 )
-            self.assertNotIn("settings.json", (source / "Dockerfile").read_text())
-            self.assertIn(
-                "network_mode: none", (verifier / "docker-compose.yaml").read_text()
-            )
+                self.assertNotIn("settings.json", (source / "Dockerfile").read_text())
+                self.assertIn(
+                    "network_mode: none", (verifier / "docker-compose.yaml").read_text()
+                )
+                notices = {"LICENSE", "THIRD_PARTY_NOTICES.md"}
+                for name in notices:
+                    for folder in (task, source, verifier):
+                        self.assertEqual(
+                            (folder / name).read_bytes(), (repo / name).read_bytes()
+                        )
+
+                shared = {"settings.json", "harbor_prem/protocol.py", *notices}
+                shared.update(f"prem/{name}" for name in ENGINE)
+                if roster == "2026-27":
+                    shared.update(
+                        "prem/data/" + name
+                        for name in (
+                            "2026-27-ages.csv",
+                            "2026-27-fixtures.csv",
+                            "2026-27-gw16.csv",
+                            "fc27.csv",
+                            "positions.csv",
+                        )
+                    )
+                for name in shared:
+                    self.assertEqual(
+                        (source / name).read_bytes(),
+                        (verifier / name).read_bytes(),
+                        name,
+                    )
+                expected = (
+                    set(TEMPLATE)
+                    | notices
+                    | {
+                        "environment/episode.py",
+                        "tests/verify.py",
+                        "environment/ACTIONS.md",
+                        "environment/GLOSSARY.md",
+                        "environment/RULES.md",
+                    }
+                )
+                for folder in ("environment", "tests"):
+                    expected.update(f"{folder}/{name}" for name in shared)
+                expected.update(f"tests/prem/{name}" for name in VERIFIER)
+                self.assertEqual(
+                    {
+                        f.relative_to(task).as_posix()
+                        for f in task.rglob("*")
+                        if f.is_file()
+                    },
+                    expected,
+                )
+                self.assertFalse((source / "prem/web").exists())
+                self.assertTrue((verifier / "prem/web/archivo-LICENSE.txt").is_file())
+                self.assertTrue((verifier / "prem/web/replay.js").is_file())
+                for folder in (source, verifier):
+                    self.assertFalse((folder / "prem/snapshots").exists())
+                    for name in (
+                        "codex",
+                        "openrouter",
+                        "crests",
+                        "audit",
+                        "calibration",
+                    ):
+                        self.assertFalse((folder / f"prem/{name}.py").exists())
 
     def test_episode_and_independent_verifier(self):
         with TemporaryDirectory() as temp:
