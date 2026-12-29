@@ -4,8 +4,9 @@
 A window opens before the matches in weeks 1 and 20. Players move only
 between the 20 league clubs. Money is in whole millions of pounds.
 
-First you are asked whether to enter. If you decline, you keep your squad
-and rivals trade without you.
+First you are asked whether to enter. The players for sale and their prices
+appear once you enter. Entering is free and doesn't commit you to a deal. If
+you decline, you keep your squad and rivals trade without you.
 
 {"week":1,"enter":true}
 
