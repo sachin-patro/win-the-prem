@@ -103,6 +103,11 @@ def paired(root, pairs):
 
 def summarize(root, manifests, *, planned=False):
     """Score only matched seasons. Missing artifacts are allowed during evaluation."""
+    return summarize_trials(manifests, lambda a, b: trial_result(root, a, b, planned))
+
+
+def summarize_trials(manifests, load_pair):
+    """Apply the same pairing and eligibility rules across separate trial roots."""
     groups = defaultdict(list)
     results = []
     seen = set()
@@ -131,7 +136,7 @@ def summarize(root, manifests, *, planned=False):
             and a.get("reference") == REFERENCE,
             "Use the saved report for legacy results",
         )
-        pair = trial_result(root, a, b, planned)
+        pair = load_pair(a, b)
         if pair["eligible"]:
             groups[sc["seed"]].append(pair["delta"])
         results.append(pair)
@@ -164,6 +169,9 @@ def trial_result(root, candidate, baseline, planned):
     saved = []
     status = "not_started"
     for info in (candidate, baseline):
+        if root is None and planned:  # No verified artifacts yet.
+            saved.append(None)
+            continue
         folder = root / info["run"]
         if planned and folder.exists():
             require(read(folder / "manifest.json") == info, "Incompatible run")
