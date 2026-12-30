@@ -112,6 +112,25 @@ included MIT license and third-party notices with the task.
 The task release is version 8.0.0. The manager protocol is `harbor-v8`.
 The engine records its own version in each run manifest.
 
+### Connect your own agent
+
+Use [OfflineAgent](agent.py) as a working example. Its `run` method calls
+`environment.exec` in the task workspace. Start with `python play.py`.
+Read the JSON it prints, including `turn`, `observation` and any `correction`.
+
+For example, at the opening transfer window, check that the observation
+has `phase` set to `window` and `window.stage` set to `enter`. If this is
+turn 1 of week 1, this command asks to see the market.
+
+```sh
+python play.py '{"turn":1,"action":{"week":1,"enter":true}}'
+```
+
+The response includes the next turn. Use that number for the next
+submission, even after a rejected action. Read the generated `ACTIONS.md`
+for the format of bids, lineups and substitutions. Continue until `done`
+is true. Harbor then verifies the saved decisions independently.
+
 ## Edit the manager brief
 
 [BRIEF.md](../prem/manager_docs/BRIEF.md) is the shared assignment template.
@@ -171,7 +190,7 @@ python3 -m harbor_prem --agent openrouter --model provider/model \
   --club CHE --preset smoke --max-cost-usd 0.50
 ```
 
-The host agent uses the same [price and spending checks](../README.md#how-spending-works)
+The host agent uses the same [price and spending checks](../docs/models.md#how-spending-works)
 as the local runner. The key stays out of the task, Docker containers and
 verifier. One `--max-cost-usd` limit covers **all seeds and resumes** under
 the root. Repeat the limit on resume. Increase it only if you intend to
