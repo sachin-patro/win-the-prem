@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from prem.crests import load
 from prem.league import Scenario
@@ -16,6 +17,15 @@ from prem.viewer import data, render
 
 
 class ViewerTests(unittest.TestCase):
+    def test_downloadable_replays_include_license_notices(self):
+        repo = Path(__file__).resolve().parents[1]
+        with ZipFile(repo / "results/example.zip") as archive:
+            for path in ("paired/replay.html", "touchline/replay.html"):
+                page = archive.read(path)
+                for notice in ("LICENSE", "prem/web/archivo-LICENSE.txt"):
+                    with self.subTest(page=path, notice=notice):
+                        self.assertIn((repo / notice).read_bytes(), page)
+
     def test_viewer_uses_exported_pair(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
