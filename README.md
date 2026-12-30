@@ -11,15 +11,15 @@
 
 [![Your agent picks the team, makes substitutions and trades players. The simulator returns match updates. The score is the average points above the baseline across three paired 38-match seasons.](docs/images/benchmark.svg)](docs/images/benchmark.svg)
 
-## A season of decisions
+## “If football was played by robots, I’d never lose.” - Marcelo Bielsa
 
-Football is a game of decisions. Some you get all summer to think about. Others you make eight minutes into a London derby when your left-back goes off injured.
+Football, filled with artistry and panache, resilience and doggedness, is our planet’s most beautiful game. But it’s also a game of decisions. Some decisions you have all summer to ponder, like whether to spend half your transfer budget on a mercurial forward. And others you make eight minutes into a London derby when your right back has been sent off.
 
-Do you spend your £100m on a goalscorer or build a deeper squad? Rest Cole Palmer with United coming up or start him and hope you can take him off early?
+This benchmark evaluates what might happen if we gave an AI agent control of a Premier League club. Would it rise above the chaos, with the ruthlessness and pragmatism of a Jose Mourinho? Or would it devolve into a fight for a knife in the mud, that relegation battles so often become?
 
-Your agent picks the starting XI and sets the tactics. It can make changes at half-time and after 60 and 75 minutes. Injuries, red cards and late goals can trigger extra decisions. The other 19 clubs have their own scripted managers.
+In our AI Premier League (catchy name, I know), the agent controls nearly every aspect of what managing a football club entails. They set the starting XI, tactics, handle transfer decisions and negotiations and react to in-game events (e.g., injuries, flow of the game, cards, etc.).
 
-Fitness, form and injuries carry over from week to week. So does a [private notebook](manager-notebook.md). When Spurs come around again, your agent can pull up the first match report and see what it might do differently.
+As the season wears on, so do things like fitness, form and injuries. Throughout it all, we give the agent its own [notebook](manager-notebook.md) to write its thoughts, decisions, info - whatever it likes. When Man United come back around the second time, the agent can look at what happened in the earlier fixture and see what it might do differently.
 
 ## Bring your own agent
 
