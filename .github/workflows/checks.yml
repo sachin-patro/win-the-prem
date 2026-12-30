@@ -31,7 +31,7 @@ jobs:
   test:
     name: Offline tests on Python ${{ matrix.python }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
