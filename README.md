@@ -3,7 +3,33 @@
 Local Python simulator for the [club management benchmark](benchmark-spec.md).
 Choose generated 2024/25 squads and schedules or real 2026/27 rosters and
 [fixtures](prem/data/README.md#fixture-snapshot). Both modes simulate transfers and results.
-Use Python 3.11+ from this checkout. No runtime dependencies.
+Use Python 3.11+ from this checkout.
+
+## Quick start with Harbor
+
+We recommend [Harbor](harbor_prem/README.md) for the benchmark. Install uv
+(`uvx`) and start Docker with Compose v2. Run two Chelsea matches for free
+with the scripted manager. No model or API key is needed.
+
+```sh
+python3 -m harbor_prem
+```
+
+Run the full official schedule with the same free manager. Harbor verifies
+each 38-match Chelsea season independently against the adaptive baseline
+using the 2026/27 roster, standard preset and seeds 1001, 1002 and 1003.
+
+```sh
+python3 -m harbor_prem --official --agent oracle --root runs/chelsea-harbor
+```
+
+Open `runs/chelsea-harbor/report.md` for the results. After an interruption,
+repeat the command with `--resume`. The [Harbor guide](harbor_prem/README.md)
+covers costs, model agents, checkpoints and standalone tasks.
+
+## Play locally
+
+The native Python simulator has no runtime dependencies.
 
 [Feature ideas and managerial challenges](IDEAS.md)
 
@@ -25,17 +51,6 @@ the team plays short. Holding at an injury leaves that position vacant.
 
 The frozen scenarios are actual match states. Regenerate with
 `python3 -m prem.scenarios` after changing simulation parameters.
-
-## Optional Harbor runner
-
-Use [Harbor with Docker](harbor_prem/README.md) to run and independently
-verify the same benchmark. The default two-match check uses a script and
-requires no model credentials. You can also export the task for Harbor's CLI
-or run the manager with your local Codex subscription or OpenRouter.
-
-```sh
-python3 -m harbor_prem
-```
 
 ## Current squads · 2026/27
 
