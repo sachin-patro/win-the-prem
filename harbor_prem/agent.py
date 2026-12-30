@@ -7,6 +7,7 @@ import shlex
 
 from harbor.agents.base import BaseAgent
 
+from harbor_prem.checkpoint import agent_session
 from prem.brief import REFERENCES, WORKSPACE
 from prem.codex import Codex
 from prem.decisions import InvalidReply
@@ -14,7 +15,7 @@ from prem.football import Invalid
 from prem.model import Model
 from prem.notebook import Request
 from prem.openrouter import Budget, OpenRouter
-from prem.runner import encode
+from prem.runner import ProviderFailure, encode, strongest
 from prem.trace import TRACE, write
 
 
@@ -30,6 +31,15 @@ class OfflineAgent(BaseAgent):
         self.manager = Model()
 
     async def run(self, instruction, environment, context):
+        with agent_session() as journal:
+            try:
+                await self.play(instruction, environment, context, journal)
+            except ProviderFailure as exc:
+                if journal:
+                    journal.failed(str(exc))
+                raise
+
+    async def play(self, instruction, environment, context, journal):
         # Read the exported task's materials, even if the host checkout changed.
         docs = await environment.exec(
             command=shlex.join(["cat", *REFERENCES]), timeout_sec=15
@@ -37,6 +47,8 @@ class OfflineAgent(BaseAgent):
         if docs.return_code:
             raise RuntimeError("Missing manager reference documents")
         self.manager.set_task(instruction.partition(WORKSPACE)[0], docs.stdout)
+        if hasattr(self.manager, "budget"):
+            self.manager.bind_run(self.manager.run_id)
         turn = None
 
         def trace(obs, **reply):
@@ -58,6 +70,10 @@ class OfflineAgent(BaseAgent):
             if result.return_code != 0:
                 raise RuntimeError("Unable to reach the simulation")
             view = json.loads(result.stdout)
+            if journal and (saved := journal.replay(view, self.manager)):
+                command = "python play.py " + shlex.quote(encode(saved))
+                context.metadata = dict(self.manager.usage)
+                continue
             if view["done"]:
                 return
             self.manager.notebook_text = view["notebook_text"]
@@ -83,7 +99,23 @@ class OfflineAgent(BaseAgent):
                 note=self.manager.note,
                 **self.manager.usage,
             )
+            if journal:
+                journal.record(view, packet)
             command = "python play.py " + shlex.quote(encode(packet))
+
+
+class Oracle(Model):
+    def __call__(self, obs, error):
+        return strongest(obs, error)
+
+
+class OracleAgent(OfflineAgent):
+    @staticmethod
+    def name():
+        return "prem-oracle"
+
+    async def setup(self, environment):
+        self.manager = Oracle()
 
 
 class SubscriptionAgent(OfflineAgent):
@@ -103,14 +135,23 @@ class OpenRouterAgent(OfflineAgent):
     async def setup(self, environment):
         config = json.loads(os.environ["PREM_OPENROUTER_CONFIG"])
         model = config.pop("model")
-        self.manager = OpenRouter(model, Budget(**config), "harbor")
+        run_id = config.pop("run_id", "harbor")
+        self.manager = OpenRouter(model, Budget(**config), run_id)
 
     async def run(self, instruction, environment, context):
+        # Packets carry cumulative season usage for replay. Harbor sums its
+        # execution contexts, so only count calls made by this job there.
+        budget = self.manager.budget
+        run_id = self.manager.run_id
+        before = budget.usage(run_id)
         try:
             await super().run(instruction, environment, context)
         finally:
-            self.manager.budget.export()
-            usage = self.manager.usage
+            budget.export()
+            usage = {
+                key: round(value - before[key], 9)
+                for key, value in budget.usage(run_id).items()
+            }
             context.metadata = dict(usage, model=self.manager.metadata["model"])
             context.n_input_tokens = usage["prompt_tokens"]
             context.n_output_tokens = usage["completion_tokens"]
