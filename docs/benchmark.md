@@ -36,7 +36,8 @@ from fixed-fixture comparisons.
 
 ## Other evaluations
 
-[Frozen engine 1.2 validation](../results/validation.md) · [Disciplinary calibration](../results/discipline.md) · [Benchmark quality audit](../results/quality.md) · [Development results, uncertainty and example decisions](../results/README.md)
+The [engine checks](../results/validation/) use development seeds. For
+the five models on the official schedule, see the [Chelsea results](../results/).
 
 ```sh
 python3 -m prem evaluate --manager strongest --root runs/paired

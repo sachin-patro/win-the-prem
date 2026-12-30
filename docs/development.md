@@ -1,6 +1,6 @@
 # Development
 
-[Feature ideas and managerial challenges](../IDEAS.md) · [Benchmark specification](../benchmark-spec.md)
+[Benchmark specification](../benchmark-spec.md) · [Match engine checks](../results/validation/)
 
 ## Pull request checks
 

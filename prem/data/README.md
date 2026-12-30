@@ -97,7 +97,7 @@ fictional recruits or academy players as `generated`. The optional
 [peak sprint speed](https://www.premierleague.com/en/news/4737123/) in km/h
 is context only. Pace calculations use the FC rating.
 
-[Paired tests](../../results/attributes.md) demonstrate how these fields
+[Paired tests](../../results/validation/attributes.md) demonstrate how these fields
 affect play. Each run records the roster and ratings digests. To reproduce
 the numerical columns, unzip the two sources above and run
 

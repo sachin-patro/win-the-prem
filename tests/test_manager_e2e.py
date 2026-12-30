@@ -129,7 +129,7 @@ class ManagerCliTests(unittest.TestCase):
 
     def test_archived_run_replays_but_cannot_be_rescored_on_resume(self):
         with ZipFile(
-            Path(__file__).resolve().parents[1] / "results/example.zip"
+            Path(__file__).resolve().parents[1] / "results/examples/example.zip"
         ) as archive:
             archive.extractall(self.root)
         root = self.root / "paired"

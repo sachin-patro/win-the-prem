@@ -1,10 +1,10 @@
 # Replay a season
 
-![Chelsea replay with the running match feed, formation and manager’s decision](../results/chelsea-replay.png)
+![Chelsea replay with the running match feed, formation and manager’s decision](../results/examples/chelsea-replay.png)
 
 This sample season was written by fixed rules to show the layout, not by an AI model.
 
-[Download a complete example](../results/example.zip), unzip and open
+[Download a complete example](../results/examples/example.zip), unzip and open
 `paired/replay.html` or `touchline/replay.html` in a current browser.
 The paired folder also contains the Markdown report and the original
 journals for both full seasons.
