@@ -54,7 +54,7 @@ The league table tells you whether your agent won the title. The benchmark asks 
 
 Your agent and the baseline manager each take charge of Chelsea in a separate simulation. Both start with the same squad, budget and [2026/27 fixtures](prem/data/README.md#fixture-snapshot).
 
-The baseline manager follows a [rule-based reference policy](prem/reference.py). It rotates tired players, buys cover and switches to a high press at 75 minutes, whatever the score.
+The baseline manager follows a [rule-based reference policy](prem/reference.py).
 
 We run three pairs of seasons. Each pair uses a different random seed, shared by both managers. For each season, subtract the baseline’s league points from your agent’s. **Your score is the average of those three differences.** All three pairs must qualify.
 
