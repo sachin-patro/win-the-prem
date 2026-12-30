@@ -13,10 +13,10 @@ and a Python image.
 python3 -m harbor_prem
 ```
 
-This runs a two-match Chelsea smoke test with Harbor's oracle. Here the oracle
-is a reference script that picks a strong available lineup and holds its
-plan. It has no knowledge of future results. The default roster is 2026/27
-and the default seed is 1. Smoke tests only measure completion.
+This runs a two-match Chelsea smoke test. The launcher runs the strongest-XI
+oracle on the host so it can save every turn. This script picks a strong
+available lineup and holds its plan. It has no knowledge of future results. The default
+roster is 2026/27 and the default seed is 1. Smoke tests only measure completion.
 
 For a complete scored season, run
 
@@ -28,6 +28,57 @@ The same command supports `--preset thin`, `--preset congested`, the original
 `--roster simulated` and `--seed N`. Use `--agent offline` to exercise the
 host agent loop with the deterministic adaptive policy, or `--agent nop`
 to check that doing nothing receives no credit.
+
+## Run the official three seasons
+
+```sh
+python3 -m harbor_prem --official --agent oracle --root runs/chelsea-harbor
+```
+
+This free example plays Chelsea on the standard 2026/27 schedule. Each
+seed (1001, 1002, 1003) starts a fresh 38-match season, including a new
+notebook. The verifier runs a separate adaptive baseline on the same seed.
+Replace `--agent oracle` with [Codex](#use-a-chatgpt-subscription) or
+[OpenRouter](#use-openrouter) and its model flags to evaluate one model.
+Use a new root for each experiment.
+
+Open `report.md` or `report.json` under the root. Each pair shows its
+status, saved turns, usage and verified points difference. The native
+scorer subtracts adaptive points from candidate points. The mean and 95%
+paired bootstrap interval appear only when **all three pairs qualify**.
+For example, if the second trial stops, the first keeps its score, the
+second is incomplete and the third stays unstarted. Completion is 1/3,
+`mean` and `ci95` are null and the command exits nonzero.
+
+## Resume a run
+
+After a rate limit clears, a provider outage ends or the launcher stops,
+repeat the command with the same flags and add `--resume`.
+
+```sh
+python3 -m harbor_prem --official --agent oracle --root runs/chelsea-harbor --resume
+```
+
+This also works for one season with `oracle`, `offline`, `codex` or
+`openrouter`. If you omitted `--root`, pass the printed run directory on
+resume. Keep the **whole directory**, including `checkpoint.json`, the
+generated tasks, jobs and any OpenRouter ledger. Use a local filesystem
+with file locking. Let an existing agent finish or stop before resuming.
+Changed tasks, models, agents, schedules or price ceilings require a new
+run. Old launches without checkpoints, standalone Harbor CLI runs,
+`--build-only` exports and `nop` checks cannot resume this way.
+
+The host saves each reply atomically before submission. A new Harbor job
+replays saved packets against matching public observations without asking
+the model again. This restores notebook requests, corrections, rejected
+attempts, notes and accepted decisions. The independent verifier still
+checks the complete journal from turn one. Verified trials are skipped.
+Ten rejected attempts close the season and stop the batch permanently.
+
+A request interrupted before its reply was saved may need another call.
+OpenRouter retains the original charge or reservation. A hard stop can
+leave the reports behind the checkpoint until the next resume. Keep
+checkpoints private, just like raw trial artifacts.
 
 ## Run a standalone task through Harbor
 
@@ -118,8 +169,7 @@ python3 -m harbor_prem --agent codex --club CHE --preset smoke
 Use `--model MODEL_ID` to choose a model available to your Codex account.
 Omit the flag to keep the Codex default. Use `--preset standard` for all 38
 matches, which can require 152–228 decisions with up to ten attempts per
-decision. Harbor starts a fresh trial each time. Use the regular local runner
-if you need to resume a partially completed season.
+decision. Pin the model for a resumable comparison.
 
 This option selects the project's custom Harbor agent. It calls the existing
 subscription-only Codex adapter on the host with the public observation,
@@ -142,14 +192,26 @@ python3 -m harbor_prem --agent openrouter --model provider/model \
 
 The host agent uses the same [price and spending checks](../docs/models.md#how-spending-works)
 as the local runner. The key stays out of the task, Docker containers and
-verifier. Each launch creates a fresh budget under `runs/harbor/`. Its
-`openrouter-usage.json` sits alongside `jobs/`. For a shared budget across
-models or a resumable season use `python3 -m prem evaluate` instead.
+verifier. One `--max-cost-usd` limit covers **all seeds and resumes** under
+the root. Repeat the limit on resume. Increase it only if you intend to
+allow more spending. The original `openrouter.sqlite3` ledger is required.
+The root report totals all attempts, separating reported USD from unresolved
+reservations, including failed calls. Each Harbor job reports only the tokens
+and cost incurred during that execution. Replaying saved replies adds no
+charges. See `openrouter-usage.json` for individual requests. A long reply
+can exceed the local limit, so keep a provider-side cap in place.
+Codex uses subscription allowance and reports no USD amount.
+
+The launcher passes its Python certificate bundle or directory to Harbor
+for HTTPS verification. If neither is available, it uses `certifi` when
+installed. Set `SSL_CERT_FILE` or `SSL_CERT_DIR` to use a custom trust store.
+These settings take precedence. TLS verification stays enabled.
 
 ## Results and verification
 
 The launcher prints the replay path after verification. Open the file in
-a browser. Each trial has its own folder under `runs/harbor/`.
+a browser. Each launch attempt has its own job under `<root>/jobs/`.
+Within the trial folder, look for these files.
 
 - `artifacts/episode/` holds the simulation's original attempts and journals.
 - `verifier/study/` holds the rebuilt candidate, adaptive comparison, reports

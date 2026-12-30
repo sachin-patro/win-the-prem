@@ -7,11 +7,19 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from harbor_prem.__main__ import ENGINE, TEMPLATE, VERIFIER, build, main
+from harbor_prem.__main__ import (
+    ENGINE,
+    TEMPLATE,
+    VERIFIER,
+    build,
+    configure_openrouter_tls,
+    main,
+)
 from harbor_prem.episode import create_server
 from harbor_prem.verify import BadJournal, verify
 from prem.league import Scenario
@@ -19,6 +27,35 @@ from prem.runner import encode, read, scripted
 
 
 class HarborTests(unittest.TestCase):
+    def test_openrouter_tls_preserves_operator_settings(self):
+        with patch("ssl.get_default_verify_paths") as discover:
+            for configured in [
+                {"SSL_CERT_FILE": "/private/ca.pem"},
+                {"SSL_CERT_DIR": "/private/certs"},
+            ]:
+                env = configured.copy()
+                configure_openrouter_tls(env)
+                self.assertEqual(env, configured)
+            discover.assert_not_called()
+
+    def test_openrouter_tls_without_default_bundle(self):
+        with patch("ssl.get_default_verify_paths") as discover:
+            discover.return_value = SimpleNamespace(cafile=None, capath="/system/certs")
+            env = {}
+            configure_openrouter_tls(env)
+            self.assertEqual(env, {"SSL_CERT_DIR": "/system/certs"})
+
+            discover.return_value = SimpleNamespace(cafile=None, capath=None)
+            bundle = SimpleNamespace(where=lambda: "/certifi/ca.pem")
+            for module, expected in [
+                (bundle, {"SSL_CERT_FILE": "/certifi/ca.pem"}),
+                (None, {}),
+            ]:
+                with patch.dict("sys.modules", certifi=module):
+                    env = {}
+                    configure_openrouter_tls(env)
+                    self.assertEqual(env, expected)
+
     def test_codex_launcher_uses_host_subscription_agent(self):
         keys = dict(
             OPENAI_API_KEY="unused",
@@ -36,9 +73,12 @@ class HarborTests(unittest.TestCase):
             patch("harbor_prem.__main__.subprocess.run") as launch,
         ):
             # Simulate Harbor returning a successful process with a failed trial.
-            job = Path(temp) / "jobs" / "job"
-            job.mkdir(parents=True)
-            (job / "result.json").write_text('{"stats":{"n_errored_trials":1}}')
+            def failed(cmd, **kwargs):
+                job = Path(temp) / "jobs" / cmd[cmd.index("--job-name") + 1]
+                job.mkdir(parents=True)
+                (job / "result.json").write_text('{"stats":{"n_errored_trials":1}}')
+
+            launch.side_effect = failed
             with self.assertRaisesRegex(SystemExit, "Harbor trial failed"):
                 main()
             cmd = launch.call_args.args[0]
@@ -65,17 +105,26 @@ class HarborTests(unittest.TestCase):
                 ],
             ),
             patch.dict(os.environ, OPENROUTER_API_KEY=key, PREM_API_KEY="unused"),
+            patch(
+                "ssl.get_default_verify_paths",
+                return_value=SimpleNamespace(cafile="/system/ca.pem"),
+            ),
             patch("harbor_prem.__main__.mkdtemp", return_value=temp),
             patch("harbor_prem.__main__.subprocess.run") as launch,
         ):
+            os.environ.pop("SSL_CERT_FILE", None)
+            os.environ.pop("SSL_CERT_DIR", None)
             with self.assertRaisesRegex(SystemExit, "Missing Harbor job result"):
                 main()
             cmd = launch.call_args.args[0]
             env = launch.call_args.kwargs["env"]
             self.assertIn("harbor_prem.agent:OpenRouterAgent", cmd)
+            self.assertEqual(cmd[cmd.index("-m") + 1], "openrouter/example/cheap")
             self.assertNotIn(key, " ".join(cmd))
             self.assertNotIn("PREM_API_KEY", env)
             self.assertEqual(env["OPENROUTER_API_KEY"], key)
+            self.assertEqual(env["SSL_CERT_FILE"], "/system/ca.pem")
+            self.assertNotIn("SSL_CERT_FILE", os.environ)
             config = json.loads(env["PREM_OPENROUTER_CONFIG"])
             self.assertEqual(config["max_cost_usd"], "0.25")
             self.assertEqual(config["model"], "example/cheap")

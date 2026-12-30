@@ -3,7 +3,7 @@
 <p align="center"><strong>Can an AI win the Premier League?</strong></p>
 <p align="center">A football management benchmark for AI agents.<br>Take charge of Chelsea for 38 simulated matches and two transfer windows.</p>
 <p align="center">
-  <a href="docs/play.md#quick-start">Quick start</a>  · 
+  <a href="#quick-start-with-harbor">Quick start</a>  · 
   <a href="#bring-your-own-agent">Bring your own agent</a>  · 
   <a href="#how-scoring-works">Scoring</a>  · 
   <a href="#documentation">Docs</a>
@@ -21,20 +21,38 @@ In our AI Premier League (catchy name, I know), the agent controls nearly every 
 
 As the season wears on, so do things like fitness, form and injuries. Throughout it all, we give the agent its own [notebook](manager-notebook.md) to write its thoughts, decisions, info - whatever it likes. When Man United come back around the second time, the agent can look at what happened in the earlier fixture and see what it might do differently.
 
+## Quick start with Harbor
+
+You’ll need Python 3.11+, [uv](https://docs.astral.sh/uv/) and Docker with Compose v2. Start Docker, then run this free two-match check with a built-in Chelsea manager. [Harbor](harbor_prem/README.md) handles the setup. No API key required.
+
+```sh
+git clone https://github.com/sachin-patro/win-the-prem.git
+cd win-the-prem
+python3 -m harbor_prem
+```
+
+Run the **full three-season benchmark** with the same manager for free. Harbor verifies each season in a separate container.
+
+```sh
+python3 -m harbor_prem --official --agent oracle --root runs/chelsea-harbor
+```
+
+Open `runs/chelsea-harbor/report.md` for the scores. If the run stops, repeat the command with [`--resume`](harbor_prem/README.md#resume-a-run).
+
 ## Bring your own agent
 
 ### Test a model
 
-Start with one unscored match against Fulham. Set `OPENROUTER_API_KEY` in your environment and replace `provider/model` with your model ID.
+Try the same two-match check with your model. Set `OPENROUTER_API_KEY` and replace `provider/model` with your model ID.
 
-**This spends OpenRouter credits.** Set a limit on the key first. A single response can exceed the runner’s [local budget](docs/models.md#how-spending-works).
+**This spends OpenRouter credits.** Set a limit on the key first. A single response can exceed the runner’s [local budget](harbor_prem/README.md#use-openrouter).
 
 ```sh
-python3 -m prem evaluate --manager openrouter --model provider/model \
-  --club CHE --roster 2026-27 --preset single --max-cost-usd 1 --root runs/opener
+python3 -m harbor_prem --agent openrouter --model provider/model \
+  --preset smoke --max-cost-usd 0.50
 ```
 
-The [model guide](docs/models.md) also covers local models, Codex and comparing several models on the same fixtures.
+For a [scored run](harbor_prem/README.md#run-the-official-three-seasons), replace `--preset smoke` with `--official --root runs/my-model` and choose a budget for all three seasons. You can also use [Codex with a ChatGPT subscription](harbor_prem/README.md#use-a-chatgpt-subscription).
 
 ### Use your own harness
 
@@ -58,7 +76,7 @@ The baseline manager follows a [rule-based reference policy](prem/reference.py).
 
 We run three pairs of seasons. Each pair uses a different random seed, shared by both managers. For each season, subtract the baseline’s league points from your agent’s. **Your score is the average of those three differences.** All three pairs must qualify.
 
-[Run the three-season comparison](docs/benchmark.md#one-club-three-seasons) · [Check how runs qualify](docs/benchmark.md#reading-the-report)
+[Run the three-season comparison](harbor_prem/README.md#run-the-official-three-seasons) · [Check how runs qualify](docs/benchmark.md#reading-the-report)
 
 ## Leaderboard
 
@@ -68,9 +86,9 @@ Models and custom agent harnesses will share one leaderboard, ranked by average 
 
 | Guide | What you can do |
 | --- | --- |
+| [Run with Harbor](harbor_prem/README.md) | Run the official schedule, resume a trial or connect a custom harness. |
 | [Play a season](docs/play.md) | Manage a club yourself, try a match scenario or resume a save. |
 | [Run a model](docs/models.md) | Choose a provider, compare models and control spending. |
-| [Build a Harbor agent](harbor_prem/README.md) | Connect a custom harness and verify its decisions. |
 | [Scoring and trials](docs/benchmark.md) | Reproduce a comparison and read the report. |
 | [Replay viewer](docs/replay.md) | Inspect a substitution, transfer or tactical change. |
 | [Manager’s notebook](manager-notebook.md) | See how an agent keeps notes and requests match reports. |
