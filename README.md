@@ -6,6 +6,7 @@
   <a href="#quick-start-with-harbor">Quick start</a>  · 
   <a href="#bring-your-own-agent">Bring your own agent</a>  · 
   <a href="#how-scoring-works">Scoring</a>  · 
+  <a href="#leaderboard">Leaderboard</a>  · 
   <a href="#documentation">Docs</a>
 </p>
 
@@ -80,7 +81,18 @@ We run three pairs of seasons. Each pair uses a different random seed, shared by
 
 ## Leaderboard
 
-Models and custom agent harnesses will share one leaderboard, ranked by average points above the baseline. The first official results will appear here.
+Five models took charge of Chelsea for three seasons each, playing 114 matches apiece.
+
+| Rank | Model / Agent | Avg. points | League finishes | Titles | Avg. pts vs. baseline |
+| :---: | :--- | ---: | :---: | ---: | ---: |
+| 🥇 | **Muse Spark Open** | 92.67 | 2nd, 1st, 2nd | 1 | **+0.33** |
+| 🥈 | Claude Opus 5.6 | 89.67 | 2nd, 2nd, 2nd | 0 | −2.67 |
+| 🥈 | Gemini 4 Neon | 89.67 | 2nd, 2nd, 1st | 1 | −2.67 |
+| 4 | GPT-6.3 Astra | 82.67 | 3rd, 2nd, 2nd | 0 | −9.67 |
+| 5 | DeepSeek V4.1 Flash 1214 | 78.00 | 4th, 3rd, 3rd | 0 | −14.33 |
+| — | *Reference policy (v4)* | *92.33* | *2nd, 2nd, 3rd* | *0* | — |
+
+The five models used the [built-in OpenRouter runner](docs/models.md#compare-models-with-openrouter). League finishes follow seed order (1001, 1002, 1003). The last column shows the average difference in points per season against the v4 baseline. With just three seasons, small differences are uncertain.
 
 ## Documentation
 
