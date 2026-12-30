@@ -86,7 +86,7 @@ fresh. Transfers are simulated and emergency youth players are generated.
 **544 players use EA Sports FC 27 base ratings.** The remaining 36 use
 position-specific reserve medians, marked with an asterisk in the squad
 command. See the [data sources and matching rules](../prem/data/README.md)
-and [paired match tests](../results/attributes.md). Compare scores within
+and [paired match tests](../results/validation/attributes.md). Compare scores within
 the same roster version. The pre-FC 27 preview of this roster has a
 different manifest and cannot resume under the new ratings.
 The default `--roster simulated`, calibration suite and frozen match scenarios

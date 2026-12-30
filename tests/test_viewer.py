@@ -19,7 +19,7 @@ from prem.viewer import data, render
 class ViewerTests(unittest.TestCase):
     def test_downloadable_replays_include_license_notices(self):
         repo = Path(__file__).resolve().parents[1]
-        with ZipFile(repo / "results/example.zip") as archive:
+        with ZipFile(repo / "results/examples/example.zip") as archive:
             for path in ("paired/replay.html", "touchline/replay.html"):
                 page = archive.read(path)
                 for notice in ("LICENSE", "prem/web/archivo-LICENSE.txt"):

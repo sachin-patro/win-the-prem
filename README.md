@@ -37,6 +37,8 @@ Five models took charge of Chelsea for three seasons each, playing 114 matches a
 
 The five models used the [built-in OpenRouter runner](docs/models.md#compare-models-with-openrouter). League finishes follow seed order (1001, 1002, 1003). The last column shows the average difference in points per season against the v4 baseline. With just three seasons, small differences are uncertain.
 
+[Season-by-season results](results/) · [Leaderboard CSV](results/leaderboard.csv)
+
 ## Quick start with Harbor
 
 You’ll need Python 3.11+, [uv](https://docs.astral.sh/uv/) and Docker with Compose v2. Start Docker, then run this free two-match check with a built-in Chelsea manager. [Harbor](harbor_prem/README.md) handles the setup. No API key required.

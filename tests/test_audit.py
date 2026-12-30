@@ -15,7 +15,7 @@ from prem.match import observe
 from prem.runner import lines, read, run
 from prem.scenarios import SIGNALS, branch, load
 
-RESULTS = Path(__file__).resolve().parents[1] / "results"
+FIXTURES = Path(__file__).parent / "fixtures" / "audit"
 
 
 class AuditTests(unittest.TestCase):
@@ -40,7 +40,7 @@ class AuditTests(unittest.TestCase):
             )
             for r in rows:
                 self.assertEqual(set(r["points"]), set(POLICIES))
-            frozen = read(RESULTS / "validation.json")
+            frozen = read(FIXTURES / "validation.json")
             self.assertEqual(study["protocol"], frozen["protocol"])
             self.assertEqual(study["example_scenario"], frozen["example_scenario"])
             self.assertEqual(rows, [r for r in frozen["rows"] if r["seed"] == 1])
@@ -118,13 +118,13 @@ class AuditTests(unittest.TestCase):
 
     def test_published_statistics(self):
         for name in ("quality", "discipline", "validation"):
-            data = read(RESULTS / (name + ".json"))
+            data = read(FIXTURES / (name + ".json"))
             self.assertEqual(summarize(data["rows"]), data["summary"])
 
     def test_development_contract_and_order_invariance(self):
         from prem.league import DEVELOPMENT, HELD_OUT
 
-        data = read(RESULTS / "validation.json")
+        data = read(FIXTURES / "validation.json")
         self.assertEqual(data["protocol"], protocol())
         self.assertEqual(
             [(r["seed"], r["club"]) for r in data["rows"]],
@@ -137,7 +137,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(data["summary"]["league"]["fixtures"], 3800)
 
     def test_replay_recorded_model_actions_against_holding(self):
-        record = read(RESULTS / "quality-actions.json")
+        record = read(FIXTURES / "quality-actions.json")
         self.assertEqual(record["scenarios"].keys(), SIGNALS.keys())
         for case, data in record["scenarios"].items():
             snapshot = load(case, engine="1.0")

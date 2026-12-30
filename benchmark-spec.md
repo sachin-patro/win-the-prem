@@ -1,99 +1,82 @@
-# Premier League club-management benchmark
+# Win the Prem benchmark
 
-Build a local simulator in which a person, a scripted manager, or a language model takes control of one club for a full Premier League season. The benchmark question is **how many more league points can a model earn than a reasonable scripted manager given the same club, schedule, and starting conditions?** Prime Intellect is the hosted evaluation path once the local simulator and scoring work.
+How many league points does an agent add over a scripted manager with the
+same squad, budget and fixtures?
 
-## The experience
+[Run with Harbor](harbor_prem/README.md#run-the-official-three-seasons) · [Official results](results/) · [Decision formats](prem/manager_docs/ACTIONS.md)
 
-At the start of each matchweek the manager sees the next opponent and venue, the table, recent results, the available squad and its fitness, and a short opponent scouting report. The manager picks the starting XI, bench, formation, optional named positions, and opening tactics, and can trade players when a transfer window is open. The engine plays the managed fixture until a decision point, returns what just happened, and waits for the manager to respond. The other 19 clubs use scripted managers, with access to the same tactical options. At full time, finalize the matchweek and return the updated squad and league table. Continue through matchweek 38 and show the final position, points, goal difference, transfer spend, and a replay of the season's decisions.
+## Official comparison
 
-The interesting decisions should compound over weeks. A manager might start a tired first-choice midfielder against a close rival, rest them against a weaker club, or spend its January budget on midfield depth after two injuries. The benchmark measures what those choices do over a season.
-
-## League and match engine
-
-- Use **20 clubs, 38 matchweeks, and 380 fixtures**. Each pair plays home and away. Each week has ten games and one fixture per club. Award three points for a win and one for a draw. Order the table by points, goal difference, and goals scored. For the MVP, report joint ranks for exact ties and use stable club IDs to order tied rows on screen. League points are the primary metric. [Premier League format](https://www.premierleague.com/en/news/4365156/premier-leagues-beginners-guide-all-you-need-to-know) · [Competition handbook](https://resources.premierleague.com/premierleague/document/2024/07/26/e6332e5a-4ca6-4411-bf01-9f8ab76c6fb4/TM1534-PL_Handbook-and-Collateral-2024-25_25.07_V2.pdf#page=61)
-- For the **2026/27 benchmark**, use the [pinned fixtures and squads](prem/data/README.md) for every club. Keep the published rounds and venues across trials. Only match events use the trial seed. Fix the starting state, opponent presets, transfer offers, scouting inputs and off-field draws. Simulate all results from an empty table.
-- For synthetic runs, use the **2024/25 club list** as a fixed, recognizable preset. Generate original players, squads, club strength tiers, scouting reports, and transfer prices. Give them stable IDs and label the simulated data. Play a fresh season using generated fixtures and results. [Official 2024/25 club table](https://www.premierleague.com/en/tables/premier-league/2024-25?round=L_1)
-- Keep the engine in a Python package independent of model providers and UI. Update on-pitch fatigue, personnel, and tactics as a match progresses. Carry player fitness and injury availability into the next week. Keep the coefficients in one versioned configuration so they can be calibrated with scripted runs.
-- Key random draws by scenario seed, fixture ID, and event or player as appropriate. Changing one lineup should change the probabilities and ensuing simulation state while preserving the underlying draws used by a paired baseline. The same starting seed and committed decisions must reproduce the same season. Derive stats from the event log rather than generating separate display values.
-
-### How a match produces events
-
-Use a possession-based engine. Each simulated stretch yields a sequence of timestamped possessions. For each one, select who has the ball and the route of attack (left, center, right, or direct), then resolve the buildup. A possession can end in a turnover, a progression without a shot, or a shot. For a shot, derive an estimated chance quality from how it was created, the finisher, and the defenders in play. Then sample the outcome with a separate draw. Use one event record as the source of truth for the score, match statistics, text feed, and replay. The match advances through the engine after valid actions, using the latest personnel and tactics.
-
-| Events to record | How they change the next decision |
+| Setting | Value |
 | --- | --- |
-| **Pressured turnovers, flank breakthroughs, counterattacks** | Record the side, pitch zone, and pressure or route. A pattern can tell the manager to bypass the press, protect a flank, or keep an outlet forward. |
-| **Shots, saves, blocks, misses, goals** | Record the attacking route, chance quality, and outcome. The manager can react to sustained danger even if the score has stayed the same. Goals update the game state and can change how the opponent plays. |
-| **Yellow cards, red cards, knocks, forced injuries** | Record the player and location where relevant. A booking lowers a defender's margin for aggressive challenges. A dismissal reduces the active XI, and a forced injury removes that player from play until replaced where permitted. |
-| **Tactical shifts, fatigue warnings, substitutions** | Record personnel changes and observable shifts in pressure or attacking routes. The scripted opponent can press harder when trailing late or counter into space when we commit more players. |
+| Club | Chelsea, with a £100m starting transfer budget |
+| Competition | 20 clubs, 38 matchweeks, 380 fixtures |
+| Starting state | [2026/27 squads](prem/data/README.md#roster-snapshot) from gameweek 16, with a fresh table and all players healthy |
+| Schedule | [Fixed 2026/27 fixtures](prem/data/README.md#fixture-snapshot), including round order and venues |
+| Trials | Three independent seasons, using match seeds 1001, 1002 and 1003 |
+| Control | Standard preset, full control of selection, tactics, substitutions and transfers |
+| Reference | [Adaptive v4](prem/reference.py) |
 
-Make the trade-offs change future event probabilities. Playing direct against a high press can reduce turnovers near our box at the cost of possession. Shifting coverage toward the right can cut down flank entries while leaving room elsewhere. A high press can win the ball higher up and drain fitness faster. Taking off a tired fullback can help defend repeated wide attacks and uses one of a finite set of subs. Keep the hidden coefficients and random draws inside the engine. Apply the same behavior rules to the opponent and log its changes so responses are inspectable.
+For each seed, the agent and the reference manager play separate copies of
+the season. The other 19 clubs use the same scripted coaching styles in
+both copies. Each club plays every opponent home and away. A win earns
+three points and a draw earns one. The table breaks ties on goal difference,
+then goals scored. Teams still level share a rank.
 
-### When the manager acts
+Only the in-match draws depend on the trial seed. The simulator keys them
+by fixture and minute. A different decision can change the result even
+with identical draws. Transfers, injuries, form and fatigue
+affect later matches. Each new trial resets the entire league and the
+manager’s memory.
 
-- Play resumes from kickoff to **halftime, minute 60, and minute 75**. At each stop, the manager can hold its plan, change formation, adjust the press or attacking route, shift defensive coverage to one side, or make substitutions. It sees the score and time, both teams' player counts, its own on-pitch fitness and cards, remaining subs, and a compact timeline and summary of recent chances, entries by flank, and turnovers. Give the manager observable clues about the opponent's changes.
-- Allow up to **two extra stops per match** for a sending-off on either side, a forced injury to the managed club, or a goal from minute 75 that changes whether the managed team is winning, drawing, or losing. Merge triggers at the same stop with any scheduled decision. Once the extra stops are used, apply events normally and include them in the next scheduled observation or full-time report. If play must restart after a forced injury at that point, use a documented emergency substitution policy when legal or leave the spot vacant. Record the automated action.
-- Name up to nine bench players. Support up to five substitutions across three in-play windows, with halftime as an additional window. Multiple changes at a stop share a window. A sent-off player cannot be replaced. Validate changes against the active XI, usable bench, and remaining windows before applying them. [Premier League substitution rules](https://www.premierleague.com/en/news/2669074)
+## What the manager decides
 
-**Example observation at 75 minutes:** We lead 1–0 with ten players. The opponent has entered our right flank five times since minute 60, created two chances from cutbacks, and brought on a fresh winger. Our right-back is booked and has low stamina. We have two subs left. The manager can bring on a fresh right-back and shift coverage right while keeping an outlet high, or keep its current shape. Resume from that exact state and show what changes over the remaining minutes.
+**Transfers.** Before weeks 1 and 20, the manager can enter a window for
+up to three rounds of bids, counteroffers and sales. Rival clubs compete
+for the same players. Leaving a window is final. Unspent funds carry into
+the second window. See the [transfer rules](prem/manager_docs/TRANSFERS.md).
 
-## What the manager controls
+**Before kickoff.** The manager sees the table, fixtures, recent results,
+scouting report and squad availability. It picks a starting XI, up to nine
+substitutes and a 4-3-3, 4-4-2 or 4-5-1 formation. It can assign positions
+explicitly. Tactics control pressing, attacking routes, defensive coverage
+and whether a player stays forward for counterattacks.
 
-| Decision | MVP behavior |
-| --- | --- |
-| Formation and selection | Choose `4-3-3`, `4-4-2`, or `4-5-1`. Submit 11 distinct available player IDs, including a keeper and the matching defender, midfielder, and forward counts, and name the bench. Allow a legal reshuffle with an empty outfield slot after a dismissal or an unreplaced injury. |
-| Tactics and substitutions | At kickoff and in-match stops, choose low block, balanced, or high press and a central, wide, or direct route. Set defensive coverage to left, center, right, or balanced, and choose whether to keep a forward high for counters. Give each setting a matchup and fitness trade-off. At in-match stops, also accept legal bench replacements and a formation change. Managers may assign named slots at kickoff and during play. Identical assignments must give identical events regardless of list order. Expose each current slot, natural positions where known and the skill cost of an unfamiliar assignment. |
-| Recruitment | In the 2026/27 benchmark, open a transfer window before weeks 1 and 20. Ask the manager whether to enter, then allow three rounds of bids for players at the other 19 clubs and answers to offers for its own. Clubs have hidden lowest prices, public asking prices, and budgets sized to their income. Rivals trade by the same rules. Limit each club to 25 places for players aged 22 or over, and each player to one move per season. Clubs can sell any number of players, but rivals keep one spare player per position group. In synthetic runs, offer a short, seeded shortlist with fixed fees and allow one signing per window in the week 1 or week 20 plan. Carry the remaining budget and squad forward. |
+**During play.** The [engine](prem/match.py) simulates possessions, shots,
+goals, fatigue and incidents. At half-time and minutes 60 and 75, the
+manager can keep its plan, change tactics, rearrange players or substitute.
+Dismissals, forced injuries and late goals that break or restore a tie can
+trigger up to two extra stops. Each team may make five substitutions in
+three windows plus half-time. A sent-off player cannot be replaced.
 
-Expose a read-only `observe` tool, a `submit_window` tool for transfer decisions, a `submit_matchweek` tool for pre-match plans, and a `submit_touchline_action` tool for in-match stops. Matchweek plans include the expected week, squad selection, and opening tactics. Touchline actions include the expected stop ID, optional tactical changes and substitutions, or an explicit hold. A legal action is applied once and advances to the next decision point or full time. Validate the whole action before mutation, including projected roster, IDs, phase, formation, transfer limits, and substitution limits. An invalid or repeated action leaves the state untouched. Allow up to ten submissions at the same decision (one initial choice and at most nine retries). Return the previous attempt and specific validation feedback after each rejection. Apply the first legal choice regardless of tactical quality. If all ten fail, end the episode incomplete and unscored. Never substitute a scripted choice for an assigned action. Treat provider outages and timeouts as run failures separately from management decisions. Preserve the scenario, current match, and committed actions so local runs can replay or resume at the last committed stop.
+**Between decisions.** The agent can keep a [private notebook](manager-notebook.md)
+and request reports from completed matches. The live score lists the
+managed team first. Event logs use home and away order.
 
-Use the same compact public state for human, scripted, and model managers. Surface information they can reasonably act on, such as an opponent's likely tactical shape and observed player form. Keep future outcomes, exact simulation coefficients, and underlying seeds out of the model observation. Give the model only the football interface in the benchmark environment.
+## Scoring
 
-## Experiment levers
+For each seed, subtract the reference manager’s final league points from
+the agent’s. The official score is the arithmetic mean of those three
+differences. Winning the title earns no bonus points.
 
-Follow the useful parts of Charter's design: a fixed control policy, explicit scenario settings, actions gated by the current phase, and replays that let us inspect decisions before drawing conclusions from scores. Keep run settings in a validated, versioned manifest so Astra can change one lever and rerun the same seeds. The organizer sets these conditions before kickoff. The manager plays within them. [Charter reference](https://github.com/vtrivedy/simulations/tree/main/sims/charter)
+A decision allows ten submissions. The first legal action advances play.
+A rejected submission leaves the football state unchanged. Ten rejections
+end the season without a score. Provider interruptions and budget stops
+are reported separately. [Resume](harbor_prem/README.md#resume-a-run)
+preserves earlier decisions and rejections.
 
-| Organizer lever | First values or presets | What it tests |
-| --- | --- | --- |
-| Starting club and resources | Contender, mid-table club, relegation candidate. Record squad depth and initial transfer budget independently. | Whether the same manager succeeds with different squads and spending power. |
-| Manager control | Scripted control, pre-match decisions only, pre-match plus live touchline decisions, or full control including transfers. In pre-match-only runs, use the same documented default touchline policy throughout. | How much of the points difference comes from reacting during matches versus selection or recruitment. |
-| Opponent pool | Fixed mix of pressing, possession, counterattacking, and deep-block coaches. Put policy IDs and parameters in the manifest. | Whether managers adapt across opponents rather than benefiting from one matchup. |
-| Fixture congestion | Standard recovery calendar or a published block of short turnarounds that reduces recovery between fixtures. | Rotation and the trade-off between this week's best XI and the next match. |
-| Squad availability | Standard injuries or a seeded midseason injury to a regular starter, announced when it happens. | How managers respond to disruption with rotation or recruitment. |
-| Scouting quality | Standard reports or noisier estimates of the opponent's style and a transfer target's ability. | How managers handle incomplete information and adapt to observed play. |
+Each pair requires both managers to finish all 38 matches and the agent
+to have assigned decisions. Completion uses all planned pairs as its denominator,
+including incomplete and unstarted trials. The aggregate score and paired bootstrap interval
+appear only when all three pairs qualify. See [report fields and eligibility](docs/benchmark.md#reading-the-report).
 
-Ship a standard full-season preset and two full-season stress presets: **Thin bench** changes only the managed club's depth, and **Congested run-in** changes only recovery time between the affected fixtures. Use **single** (one match) or **smoke** (two matches) for tool checks and reserve scored comparisons for full seasons. Keep the other values available as configuration and add them to published comparisons only after calibration. Document every preset's defaults and its changes from standard. When comparing controllers, pair them within the same preset. When measuring a lever, hold the controller, club, and seeds fixed, and change only that lever.
+## Verification
 
-## Replay and study outputs
+Harbor replays the submitted decisions in a separate verifier container.
+A saved decision log lets the simulator reproduce the season without
+calling the model again. A new live model run can produce different
+decisions on the same seeds.
 
-Record a run manifest, matchweek events, accepted plans, validation failures, signings, final table, and paired score. Store internal scenario seeds in operator artifacts and keep them out of live observations. Include enough event detail to explain a shift in the table from squad changes, fatigue, tactics, and match outcomes. Give each run a stable ID and put its engine and configuration versions in the manifest.
-
-Ship a lightweight local replay viewer that reads completed run artifacts. Show points across matchweeks for the managed season and its paired baseline, then let the viewer open a fixture and step through its decisions. At each decision show what the manager saw, its reasoning, its notebook at that moment, what it changed, and the events until the next decision. Include lineups, substitutions, tactical shifts, transfers, and injuries. Use the same artifacts for the CLI report and viewer. [Charter replay viewer reference](https://github.com/vtrivedy/simulations/tree/main/sims/charter/viewer)
-
-## How to score it
-
-- **Primary metric** — mean league points above the scripted baseline, paired on club and scenario seed. A model taking a weaker club to 44 points against a baseline of 35 earns **+9** on that scenario. Report the paired uncertainty interval and the individual season results. Use a competent baseline that rotates tired players, selects legal lineups, manages the game state with sensible tactics, and signs to fill a squad need inside its budget.
-- **Completion** — Score completed full-season pairs with assigned manager decisions. Count a legal tenth submission the same as a legal first submission. Register every model and pair before the first call. Count completion over all scheduled pairs, including unstarted ones. Show individual results, failure reasons and usage even if the batch stops. Withhold the model mean and interval until all its pairs qualify. Rank models only after all models qualify. Exclude planned delegation from manager statistics. Keep a separate reference-policy run for comparison.
-- **Touchline benchmark** — start with three saved match states: protecting a 1–0 lead with ten players, playing through a press after repeated turnovers, and chasing an equalizer after an injury. Ask the model for one legal decision per snapshot under the same attempt limit and replay that action across multiple paired continuation seeds. Compare with holding the plan from the same snapshot, then use the same scripted policy for later decisions in both branches. Report points at full time plus intermediate signals tied to the scenario, such as own-third turnovers or conceded box entries. The full-season score measures how the manager handles repeated decisions with consequences that carry between matches.
-- **Also report** — final position, points, goal difference, wins/draws/losses, transfer spend, attempts, first-attempt validity, rejected submissions, season completion rate, and model calls, tokens, and cost where available. Show football results and protocol reliability together. Keep failed or incomplete runs visible and out of paired points calculations.
-- **Scenario design** — each model manages the same club for three independent 38-match seasons, paired with adaptive on each match seed. Start each season with empty memory and reports. Use separate development and held-out seeds and publish the actual sample size. The extended panel covers three clubs and ten seeds per club. Freeze the engine, calendar, opponent policies, action schema, prompt, context policy, and attempt caps for a model comparison. Make decisions replayable from exported JSONL logs.
-- **Calibration** — compare an always-pick-the-strongest-XI script with the adaptive baseline over a batch of development seasons. Run a paired sweep for each stress preset before spending on inference. Demonstrate that fatigue, tactical fit, and transfer decisions each matter in controlled scenarios. Check that identical seeds and plans replay exactly, out-of-phase actions leave the season untouched, and changing hidden state that should be invisible leaves the observation unchanged. Tune on development seeds before freezing the benchmark. Report at least one decision sequence that helps explain an outcome. [Charter calibration and extension checks](https://github.com/vtrivedy/simulations/blob/main/sims/charter/engine/EXTENSIONS.md)
-
-## Build order and Prime integration
-
-1. **Headless simulator.** First deliver a playable single fixture with an event feed, tactical response points, and the three saved match states. Use that same engine to run the whole league with scripted managers. Provide a CLI and README with exact setup, human play, evaluation, replay, and test commands. Use the local scripted path for calibration.
-2. **Calibration, replay, and model evaluation.** Run the scripted control and scenario sweeps. Build the replay viewer against their exported artifacts. Add an OpenAI-compatible adapter to the same decision interface. Send the current state, the full private season notebook and an optional short note on every turn. Make completed match reports available on request. Share the season call budget across football attempts and optional requests. Reserve attempts for four scheduled decisions per fixture including kickoff and up to two additional event stops. That is 152 scheduled decisions per full season and up to 228 before corrections and tool overhead. Log actual calls and tokens. Use a fake model client for offline integration tests before a billed run.
-3. **Prime Hosted Evaluations.** After local replays are reproducible, wrap the same engine as a Verifiers v1 environment. Start with one saved match state as one evaluation example and confirm that the model sees events, acts, and receives the consequences. Then use a complete season as a separate evaluation configuration with one season per example. Verify runner support and budgets for that horizon before launching. Replay an identical action sequence through both runners and check events and scores. After approval to publish the environment privately and use paid inference, run `prime eval run OWNER/ENV --hosted -m MODEL -n 1 -r 1 --follow`. Inspect the full trace before scaling. With Prime Inference, budget for model tokens and any enabled trace storage. [Verifiers environments](https://docs.primeintellect.ai/verifiers/building-environments) · [Hosted Evaluations](https://docs.primeintellect.ai/tutorials-environments/hosted-evaluations)
-4. **Optional later training.** Once the benchmark separates managers in a useful way, generate examples for fine-tuning or define a reward for trying management strategies. Compare any trained checkpoint with its starting model on the frozen held-out scenarios. Keep the first milestone about measuring existing models.
-
-## Acceptance checks
-
-- Run a league from week 1 through week 38 with 380 unique home/away fixtures. Every team plays 38 matches with 19 home and 19 away. Goals for and against reconcile across the table, and points match the recorded results.
-- Replaying the same starting state and action log yields the same fixtures, scores, transfers, injuries, and table. Concurrent seasons keep independent squad and budget state.
-- Verify that a legal tenth choice advances play exactly once, while ten rejections stop the episode with no score. Resume after a provider interruption without wiping earlier rejections.
-- Show a rejected invalid XI and a rejected over-budget signing, then a valid plan that advances only once. Verify that window boundaries and interrupted-run replay preserve the budget and roster.
-- Play a fixture with a red card or a forced injury. Verify stop timing, observation accuracy, legal substitution handling, and a changed tactical plan that affects subsequent simulated events. Check that a duplicate action and a fourth in-play substitution window are rejected without advancing time.
-- Replay the same 75th-minute snapshot twice with the same continuation seed, holding tactics in one branch and changing them in the other. Confirm that events before the decision match exactly and report the two continuations. Use a paired seed sweep to check the effect on the specified football metric.
-- Demonstrate each stress preset with the same controller and seeds as standard. Confirm its documented lever changes the expected intermediate metric, such as lower pre-match fitness during a congested run-in. Verify that the viewer's table, decisions, and paired result match the JSON artifacts.
-- Produce one full local benchmark report with the baseline, season standings, paired score, protocol counts, and links to the decision and match logs. Demonstrate that a model adapter can complete a whole season with a fake client before enabling live inference.
-- For an approved Prime run, provide the evaluation ID, model ID, environment version, billed usage if available, completed season metrics, and a replay link or artifact. If hosted execution is blocked, record the exact blocker and deliver the verified local runner and results.
+[Engine checks](results/validation/) use separate development scenarios.
+The [short checks and stress presets](docs/play.md#play-or-simulate-a-season)
+do not count toward the official leaderboard.

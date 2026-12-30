@@ -216,7 +216,7 @@ def check(page, root):
 
 if __name__ == "__main__":
     with TemporaryDirectory() as temp, sync_playwright() as pw:
-        with ZipFile("results/example.zip") as archive:
+        with ZipFile("results/examples/example.zip") as archive:
             archive.extractall(temp)
         browser = pw.chromium.launch()
         check(browser.new_page(), Path(temp))
